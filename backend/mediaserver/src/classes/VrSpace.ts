@@ -54,11 +54,15 @@ export class VrSpace {
     const returnState = this.dbData;
     // const screenShares = Object.fromEntries(this.screenShares.entries()) as Record<ProducerId, Transform>;
     const clientsWithProducers = Array.from(this.clients.entries()).map(([cId, client]) => {
-      const cData = pick(client.getPublicState(), ['userId', 'connectionId', 'producers', 'role', 'username', 'clientRealtimeData', 'avatarDesign', 'screenShare']);
+      const cData = pick(client.getPublicState(), ['userId', 'connectionId', 'producers', 'role', 'username', 'clientRealtimeData', 'avatarDesign', 'screenShare', 'canShareScreen', 'mutedByOwner']);
       return [cId, cData] as const;
     });
     const clientsRecord = Object.fromEntries(clientsWithProducers);
     return { dbData: returnState, clients: clientsRecord as Record<ConnectionId, (typeof clientsRecord)[string]> };
+  }
+
+  getClient(connectionId: ConnectionId) {
+    return this.clients.get(connectionId);
   }
 
   addClient(client: UserClient) {

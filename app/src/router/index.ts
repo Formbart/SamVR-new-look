@@ -316,7 +316,7 @@ router.beforeEach(async (to, from) => {
     }
 
     // A gallery guest may only be in the one VR space they chose (the servers enforce this as well).
-    if (authStore.guestVrSpaceId && !(to.name === 'vrSpace' && to.params.vrSpaceId === authStore.guestVrSpaceId)) {
+    if (authStore.guestVrSpaceId && to.name !== 'avatarDesigner' && !(to.name === 'vrSpace' && to.params.vrSpaceId === authStore.guestVrSpaceId)) {
       return { name: 'vrSpace', params: { vrSpaceId: authStore.guestVrSpaceId } };
     }
 
@@ -325,6 +325,10 @@ router.beforeEach(async (to, from) => {
       console.log('No role or role too low. Redirecting to:', redirect);
       return { name: redirect /*, query: { next: to.fullPath } */ };
     }
+  }
+  // Guests get the avatar designer before entering a 3D environment (once per browser tab session).
+  if (to.name === 'vrSpace' && authStore.role === 'guest' && sessionStorage.getItem('guestAvatarStepDone') !== '1') {
+    return { name: 'avatarDesigner', query: { next: to.fullPath } };
   }
   if (to.meta.requiredConnectionType) {
     const connectionStore = useConnectionStore();

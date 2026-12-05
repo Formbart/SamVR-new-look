@@ -3,7 +3,7 @@ const log = new Log('UserClient');
 process.env.DEBUG = 'UserClient*, ' + process.env.DEBUG;
 log.enable(process.env.DEBUG);
 
-import { ClientRealtimeData, ClientsRealtimeData, StreamId, CameraId, ClientType, VrSpaceId, AvatarDesign, ScreenShare } from 'schemas';
+import { ClientRealtimeData, ClientsRealtimeData, StreamId, CameraId, ClientType, VrSpaceId, AvatarDesign, ScreenShare, hasAtLeastSecurityRole } from 'schemas';
 import { loadUserDBData, SenderClient, Stream, VrSpace, BaseClient, DataAndReason, BaseClientEventMap } from './InternalClasses.js';
 import { effect } from '@vue/reactivity';
 import { EventSender, Payload } from 'ts-event-bridge/sender';
@@ -55,6 +55,37 @@ export class UserClient extends BaseClient {
   clientRealtimeData: ClientRealtimeData | undefined;
   avatarDesign: AvatarDesign | undefined;
   screenShare: ScreenShare | undefined;
+
+  // Guests may not share their screen unless the owner of the room has allowed it (granted per connection).
+  screenShareAllowedByOwner = false;
+  get canShareScreen() {
+    return hasAtLeastSecurityRole(this.role, 'user') || this.screenShareAllowedByOwner;
+  }
+
+  // The room owner can mute a guest's microphone. The server stops forwarding the audio, so the guest can't undo it.
+  mutedByOwner = false;
+  async setMutedByOwner(muted: boolean) {
+    this.mutedByOwner = muted;
+    const producer = this.audioProducer.value;
+    if (producer) {
+      if (muted) await producer.pause();
+      else await producer.resume();
+    }
+    this.vrSpace?._notifyStateUpdated('microphone mute changed by owner');
+  }
+
+  setScreenShareAllowed(allowed: boolean) {
+    this.screenShareAllowedByOwner = allowed;
+    if (!allowed) {
+      // Permission taken away: stop any ongoing screen share.
+      if (this.videoProducer.value) {
+        this.videoProducer.value.close();
+        this.videoProducer.value = undefined;
+      }
+      this.screenShare = undefined;
+    }
+    this.vrSpace?._notifyStateUpdated('screen share permission changed');
+  }
 
   // sneaky hack so we can share the instance between base, user and senderclient but different intellisense.
   declare eventSender: EventSender<MyWebsocketType, UserClientEventMap>;
@@ -127,6 +158,8 @@ export class UserClient extends BaseClient {
       isInVrSpace: !!this.vrSpace,
       avatarDesign: this.avatarDesign,
       screenShare: this.screenShare,
+      canShareScreen: this.canShareScreen,
+      mutedByOwner: this.mutedByOwner,
     };
   }
 

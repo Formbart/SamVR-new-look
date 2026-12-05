@@ -88,6 +88,9 @@ importers:
       aframe-troika-text:
         specifier: ^0.11.0
         version: 0.11.0(aframe@1.6.0)(three@0.164.1)
+      ara3d:
+        specifier: ^0.22.0
+        version: 0.22.0(three@0.164.1)
       axios:
         specifier: ^1.21.0
         version: 1.21.0
@@ -2261,6 +2264,16 @@ packages:
 
   app-module-path@2.2.0:
     resolution: {integrity: sha512-gkco+qxENJV+8vFcDiiFhuoSvRXb2a/QPqpSoWhVz829VNJfOTnELbBmPmNKFxf3xdNnw4DWCkzkDaavcX/1YQ==}
+
+  ara3d@0.22.0:
+    resolution: {integrity: sha512-X6FxrK9LR9Kn63ZawotDW9RvNs5/xc9Kdyu3OSD6jptIdq0SsETcw5NtSnF+7la6UjibTE7W2y0ZsgfsAyoAUA==}
+    engines: {node: '>=20'}
+    hasBin: true
+    peerDependencies:
+      three: '>=0.160.0'
+    peerDependenciesMeta:
+      three:
+        optional: true
 
   arg@5.0.2:
     resolution: {integrity: sha512-PYjyFOLKQ9y57JvQ6QLo8dAgNqswh8M1RMJYdQduT6xbWSgK36P/Z/v+p888pM69jMMfS8Xd8F6I1kQ/I9HUGg==}
@@ -7397,6 +7410,10 @@ snapshots:
       picomatch: 2.3.2
 
   app-module-path@2.2.0: {}
+
+  ara3d@0.22.0(three@0.164.1):
+    optionalDependencies:
+      three: 0.164.1
 
   arg@5.0.2: {}
 

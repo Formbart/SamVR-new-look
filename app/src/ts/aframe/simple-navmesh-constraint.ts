@@ -72,6 +72,8 @@ export default () => {
 
         this.xzOrigin.object3D.getWorldPosition(nextPosition);
         if (this.data.xzOrigin) nextPosition.y -= this.xzOrigin.object3D.position.y;
+        const jumpOffset = this.el.jumpOffset || 0; // height above the ground while jumping
+        nextPosition.y -= jumpOffset;
         if (nextPosition.distanceTo(this.lastPosition) <= 0.01) return;
 
         let didHit = false;
@@ -105,13 +107,14 @@ export default () => {
             } else {
               yVel = 0;
             }
+            this.lastPosition.copy(hitPos);
+            hitPos.y += jumpOffset;
             tempVec.copy(hitPos);
             this.xzOrigin.object3D.parent.worldToLocal(tempVec);
             tempVec.sub(this.xzOrigin.object3D.position);
             if (this.data.xzOrigin) tempVec.y += this.xzOrigin.object3D.position.y;
             this.el.object3D.position.add(tempVec);
 
-            this.lastPosition.copy(hitPos);
             didHit = true;
             break;
           }
@@ -124,6 +127,7 @@ export default () => {
 
         if (!firstTry && !didHit) {
           this.el.object3D.position.copy(this.lastPosition);
+          this.el.object3D.position.y += jumpOffset;
           this.el.object3D.parent.worldToLocal(this.el.object3D.position);
         }
       };

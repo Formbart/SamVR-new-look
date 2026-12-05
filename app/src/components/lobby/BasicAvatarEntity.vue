@@ -31,7 +31,10 @@
       <slot />
       <a-troika-text :color="distanceColor" look-at-camera :value="clientInfo.username" position="0 0.5 0" />
       <a-entity rotation="0 180 0">
-        <a-entity position="0 0 0">
+        <!-- Full-body animated human (Ara 3D). Replaces the classic head + torso parts below. -->
+        <AraAvatar v-if="avatarDesign.ara" :design="avatarDesign.ara"
+          :head-position="clientInfo.clientRealtimeData?.head?.position" />
+        <a-entity v-if="!avatarDesign.ara" position="0 0 0">
           <AvatarPart v-for="(part, key) in headGroupedParts" :key="key" :part-name="key" :part="part" />
           <AvatarSkinPart skin-part-name="heads" :part="avatarDesign.parts.heads"
             :skin-color="avatarDesign.skinColor" />
@@ -39,7 +42,7 @@
             <AvatarPart part-name="mouths" :part="avatarDesign.parts.mouths" />
           </a-entity>
         </a-entity>
-        <a-entity ref="lowerBodyTag" lock-rotation-axis>
+        <a-entity v-if="!avatarDesign.ara" ref="lowerBodyTag" lock-rotation-axis>
           <AvatarSkinPart skin-part-name="torsos" :part="avatarDesign.parts.torsos"
             :skin-color="avatarDesign.skinColor" />
           <AvatarPart part-name="clothes" :part="avatarDesign.parts.clothes" />
@@ -60,6 +63,7 @@ import { defaultAvatarDesign, skinParts as skinPartArray, type ConnectionId } fr
 import { computed, onBeforeMount, onMounted, reactive, ref, shallowRef, toRefs, watch } from 'vue';
 import AvatarPart from './AvatarPart.vue';
 import AvatarSkinPart from './AvatarSkinPart.vue';
+import AraAvatar from './AraAvatar.vue';
 import { omit, pick } from 'lodash-es';
 import { useSoupStore } from '@/stores/soupStore';
 // import { asyncComputed } from '@vueuse/core';

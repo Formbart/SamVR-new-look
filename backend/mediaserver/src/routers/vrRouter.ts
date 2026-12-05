@@ -3,7 +3,7 @@ const log = new Log('Router:VR');
 process.env.DEBUG = 'Router:VR*, ' + process.env.DEBUG;
 log.enable(process.env.DEBUG);
 
-import { ClientRealtimeDataSchema, hasAtLeastSecurityRole, PlacedObjectIdSchema, PlacedObjectInsertSchema, ScreenShareSchema, VrSpaceIdSchema, VrSpaceUpdateSchema } from 'schemas';
+import { ClientRealtimeDataSchema, ConnectionIdSchema, hasAtLeastSecurityRole, PlacedObjectIdSchema, PlacedObjectInsertSchema, ScreenShareSchema, VrSpaceIdSchema, VrSpaceUpdateSchema } from 'schemas';
 import { router, isUserClientM, userClientP, atLeastUserP, userInVrSpaceP, userWithEditRightsToVrSpace } from '../trpc/trpc.js';
 import { VrSpace } from 'classes/VrSpace.js';
 import { z } from 'zod';
@@ -207,7 +207,27 @@ export const vrRouter = router({
     vrSpace.pendingRealtimeData[ctx.connectionId] = input;
     vrSpace.sendPendingRealtimeData();
   }),
+  setScreenSharePermission: userWithEditRightsToVrSpace.input(z.object({ connectionId: ConnectionIdSchema, allowed: z.boolean() })).mutation(({ input, ctx }) => {
+    const target = ctx.vrSpace.getClient(input.connectionId);
+    if (!target) {
+      throw new TRPCError({ code: 'NOT_FOUND', message: 'Personen finns inte i rummet.' });
+    }
+    target.setScreenShareAllowed(input.allowed);
+  }),
+  setMicrophoneMuted: userWithEditRightsToVrSpace.input(z.object({ connectionId: ConnectionIdSchema, muted: z.boolean() })).mutation(async ({ input, ctx }) => {
+    const target = ctx.vrSpace.getClient(input.connectionId);
+    if (!target) {
+      throw new TRPCError({ code: 'NOT_FOUND', message: 'Personen finns inte i rummet.' });
+    }
+    if (target.role !== 'guest') {
+      throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Du kan bara stänga av mikrofonen för gäster.' });
+    }
+    await target.setMutedByOwner(input.muted);
+  }),
   placeScreenShare: userInVrSpaceP.input(ScreenShareSchema).mutation(({ input, ctx }) => {
+    if (!ctx.client.canShareScreen) {
+      throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Du har inte tillstånd att dela skärm i det här rummet.' });
+    }
     if (ctx.client.publicProducers.value.videoProducer?.producerId !== input.producerId) {
       throw new TRPCError({ code: 'UNAUTHORIZED', message: 'You are not allowed to share a producer with that ID.' });
     }

@@ -61,7 +61,15 @@ export const soupRouter = router({
     } else if(client.sendTransport.id !== input.transportId){
       throw new TRPCError({code: 'BAD_REQUEST', message:'the provided transporId didnt match the id of the sendTransport'});
     }
+    // In a vr space, a video producer is a screen share. Guests need the room owner's permission for that.
+    if (input.kind === 'video' && client instanceof UserClient && client.vrSpace && !client.canShareScreen) {
+      throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Du har inte tillstånd att dela skärm i det här rummet.' });
+    }
     const producerId = await client.createProducer(input);
+    // A mic that was muted by the room owner stays muted if the guest reconnects the microphone.
+    if (input.kind === 'audio' && client instanceof UserClient && client.mutedByOwner) {
+      await client.audioProducer.value?.pause();
+    }
     // TODO: Make this work for both vrspace and stream
     // ctx.stream._notifyAdminOnlyState('producer added');
     return producerId;

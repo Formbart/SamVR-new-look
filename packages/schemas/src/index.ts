@@ -678,7 +678,33 @@ function partSchemaCreator<T extends ZodUnion<ZodUnionOptions>>(modelSchema: T) 
   })
 }
 
+/**
+ * A full-body, animated human character built with the Ara 3D library (https://github.com/olatunde85/3d-gen).
+ * Only this small description is stored and sent to other clients. Every client builds the character itself.
+ * Use either `preset` (optionally with `params` overrides) or `random` (a seed).
+ */
+export const AraAvatarSchema = z.object({
+  preset: z.string().max(60).optional(),
+  random: z.number().int().min(0).max(1_000_000).optional(),
+  // Free-form Ara character settings (see ara3d "character schema"). Size-limited because it is broadcast to everyone in the room.
+  params: z.record(z.string(), z.any()).optional().refine(
+    (p) => p === undefined || JSON.stringify(p).length <= 6000,
+    { message: 'ara params too large' },
+  ),
+  // Colour overrides for outfit parts, e.g. { outfit: '#1d2a44', shoes: '#222222' }
+  colors: z.record(z.string(), z.string().regex(/^#[0-9a-fA-F]{6}$/)).optional(),
+  detail: z.enum(['low', 'medium']).optional(),
+  // The builder's own choices as plain ids (e.g. { style: 'doctor', hair: 'long01' }); `params` is computed from them.
+  ui: z.record(z.string(), z.string().max(200)).optional().refine(
+    (u) => u === undefined || Object.keys(u).length <= 40,
+    { message: 'ara ui too large' },
+  ),
+});
+export type AraAvatar = z.TypeOf<typeof AraAvatarSchema>;
+
 export const AvatarDesignSchema = z.object({
+  // When set, the avatar is rendered as an animated Ara character instead of the built-in head/torso parts.
+  ara: AraAvatarSchema.optional(),
   skinColor: z.string().optional(),
   parts: z.object({
     hands: z.object({ model: z.literal('hands_basic_left') }),

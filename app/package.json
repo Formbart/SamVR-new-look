@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:quest": "vite --config vite.config.quest.ts",
     "build-and-check": "run-p type-check \"build {@}\" --",
     "preview": "vite preview --port 5173",
     "build": "vite build",
@@ -24,6 +25,7 @@
     "aframe-blink-controls": "^0.4.3",
     "aframe-extras": "^7.5.1",
     "aframe-troika-text": "^0.11.0",
+    "ara3d": "^0.22.0",
     "axios": "^1.21.0",
     "buffered-interpolation": "workspace:*",
     "camera-controls": "^2.8.5",

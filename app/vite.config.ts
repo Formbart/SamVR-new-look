@@ -2,7 +2,7 @@ import { fileURLToPath, URL } from 'node:url';
 
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
-import VueDevtools from 'vite-plugin-vue-devtools';
+// import VueDevtools from 'vite-plugin-vue-devtools'; // disabled: shows a Vue logo button at the bottom of the page
 import { viteExternalsPlugin } from 'vite-plugin-externals'
 
 // https://vitejs.dev/config/
@@ -24,7 +24,7 @@ export default defineConfig({
         },
       },
     }),
-    VueDevtools(),
+    // VueDevtools(),
     viteExternalsPlugin({
       three: 'THREE',
 

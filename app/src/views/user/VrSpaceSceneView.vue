@@ -38,7 +38,7 @@
 
                 <button v-if="screenshareStream" class="btn btn-error pointer-events-auto"
                   @click="stopScreenShare"><span class="material-icons">stop_screen_share</span>Sluta dela</button>
-                <button v-else class="btn btn-primary pointer-events-auto" @click="getScreenShare"><span
+                <button v-else-if="canShareScreen" class="btn btn-primary pointer-events-auto" @click="getScreenShare"><span
                     class="material-icons">screen_share</span>Share screen</button>
                 <pre class="text-xs whitespace-normal">{{ screenshareStream }}</pre>
                 <video @resize="onVideoResize" :class="{ 'hidden': !screenshareStream }" class="w-36 bg-pink-400"
@@ -70,6 +70,7 @@ import UIOverlay from '@/components/UIOverlay.vue';
 import LaserTeleport from '@/components/lobby/LaserTeleport.vue';
 import EmojiTeleport from '@/components/lobby/EmojiTeleport.vue';
 import { useSoupStore } from '@/stores/soupStore';
+import { useClientStore } from '@/stores/clientStore';
 import { useAsyncState, useDisplayMedia } from '@vueuse/core';
 import type { ProducerId } from 'schemas/mediasoup';
 import { aframeScene, overlayGUILeft, vrCursor } from '@/composables/teleportTargets';
@@ -84,6 +85,20 @@ const skyColor = computed(() => {
 });
 
 const { stream: screenshareStream, start: startScreenshare, stop: stopDisplayMedia } = useDisplayMedia();
+
+// Guests may only share their screen when the owner of the room has allowed it (the server enforces this too).
+const clientStore = useClientStore();
+const canShareScreen = computed(() => {
+  const cId = clientStore.clientState?.connectionId;
+  if (!cId) return false;
+  return (vrSpaceStore.currentVrSpace?.clients[cId] as { canShareScreen?: boolean } | undefined)?.canShareScreen ?? false;
+});
+watch(canShareScreen, async (allowed) => {
+  if (allowed || !screenshareStream.value) return;
+  // Permission was taken away while sharing: stop locally (the server already closed the stream).
+  try { stopDisplayMedia(); } catch (e) { console.warn(e); }
+  try { await soupStore.closeVideoProducer(); } catch { /* already closed on the server */ }
+});
 
 const props = defineProps<{
   vrSpaceId: VrSpaceId

@@ -52,6 +52,7 @@
     <a-entity camera id="camera" ref="cameraTag"
       look-controls="touchEnabled: true; reverseMouseDrag: false; reverseTouchDrag: true; pointerLockEnabled: true;"
       wasd-controls="acceleration:35;"
+      jump-controls
       :simple-navmesh-constraint="`navmesh: .navmesh; fall: 0.3; height: ${defaultHeightOverGround};`"
       emit-move="interval: 20;" :position="`0 ${defaultHeightOverGround} 0`">
       <a-entity ref="cameraAttacher" :position="cameraAttacherPosString">
@@ -92,6 +93,17 @@
 
   </a-entity>
 
+  <!-- Third-person view: a camera behind the head, and the player's own avatar drawn at the head. -->
+  <a-entity id="third-camera" ref="thirdCameraTag" camera="active: false; fov: 70"
+    third-person-camera="target: #camera; distance: 2.6; height: 0.35" />
+  <SelfAvatar :shown="thirdPerson" :design="clientStore.clientState?.avatarDesign" />
+
+  <Teleport v-if="overlayGUILeft" :to="overlayGUILeft">
+    <button class="btn btn-sm btn-neutral pointer-events-auto" @click="toggleThirdPerson">
+      {{ thirdPerson ? 'Förstaperson' : 'Tredjeperson' }} (V)
+    </button>
+  </Teleport>
+
   <!-- <Teleport v-if="overlayGUILeft" :to="overlayGUILeft">
     <div class="pointer-events-auto">
       <button @click="pickSpawnPoint" class="btn btn-accent">spawn</button>
@@ -112,12 +124,29 @@
         <span
           v-if="vrSpaceStore.currentVrSpace.dbData.allowedUsers.some(u => u.user.userId === clientStore.clientState?.userId && hasAtLeastPermissionLevel(u.permissionLevel, 'admin'))">(admin)</span>
         <span v-if="vrSpaceStore.currentVrSpace.dbData.ownerUserId === clientStore.clientState.userId">(ägare)</span>
+        <span v-if="ownInfo?.mutedByOwner" class="text-error font-bold">(din mikrofon är avstängd av ägaren)</span>
+        <span v-if="ownInfo?.role === 'guest' && ownInfo?.canShareScreen">(du får dela skärm)</span>
       </p>
       <p v-for="(clientInfo, id, idx) in otherClients" :key="id">
         {{ clientInfo.username }}
         <span
           v-if="vrSpaceStore.currentVrSpace.dbData.allowedUsers.some(u => u.user.userId === clientInfo.userId && hasAtLeastPermissionLevel(u.permissionLevel, 'admin'))">(admin)</span>
         <span v-if="vrSpaceStore.currentVrSpace.dbData.ownerUserId === clientInfo.userId">(ägare)</span>
+        <!-- Guests can't share their screen unless the room owner (or an editor) allows it -->
+        <template v-if="clientInfo.role === 'guest'">
+          <span v-if="clientInfo.canShareScreen">(får dela skärm)</span>
+          <button v-if="canManageScreenShare" class="btn btn-xs ml-1"
+            :class="clientInfo.canShareScreen ? 'btn-error' : 'btn-primary'"
+            @click="setScreenSharePermission(clientInfo.connectionId, !clientInfo.canShareScreen)">
+            {{ clientInfo.canShareScreen ? 'Ta bort rätt att dela skärm' : 'Tillåt skärmdelning' }}
+          </button>
+          <span v-if="clientInfo.mutedByOwner">(mikrofon avstängd)</span>
+          <button v-if="canManageScreenShare" class="btn btn-xs ml-1"
+            :class="clientInfo.mutedByOwner ? 'btn-primary' : 'btn-warning'"
+            @click="setMicrophoneMuted(clientInfo.connectionId, !clientInfo.mutedByOwner)">
+            {{ clientInfo.mutedByOwner ? 'Slå på mikrofon' : 'Stäng av mikrofon' }}
+          </button>
+        </template>
       </p>
     </div>
   </Teleport>
@@ -167,6 +196,7 @@ import Avatar from './AvatarEntity.vue';
 import { defaultAvatarDesign, defaultHeightOverGround, hasAtLeastPermissionLevel, type ClientRealtimeData } from 'schemas';
 // import type { Unsubscribable } from '@trpc/server/observable';
 import { useClientStore } from '@/stores/clientStore';
+import { useConnectionStore } from '@/stores/connectionStore';
 import { useRouter } from 'vue-router';
 import { useXRState } from '@/composables/XRState';
 import { throttle, omit } from 'lodash-es';
@@ -180,6 +210,7 @@ import EmojiOther from './EmojiOther.vue';
 import LaserPointerOther from './LaserPointerOther.vue';
 import { useCurrentCursorIntersection, oculusButtons } from '@/composables/vrSpaceComposables';
 import BasicAvatarEntity from './BasicAvatarEntity.vue';
+import SelfAvatar from './SelfAvatar.vue';
 import { generateSpawnPosition, arrToCoordString, quaternionTupleToAframeRotation } from '@/modules/3DUtils';
 import { usePointerLock } from '@vueuse/core';
 import { overlayGUILeft, overlayGUIRight, leftHandVRGui, rightHandVRGui, cameraAttacher } from '@/composables/teleportTargets';
@@ -212,6 +243,37 @@ const router = useRouter();
 // Stores
 const vrSpaceStore = useVrSpaceStore();
 const clientStore = useClientStore();
+const connectionStore = useConnectionStore();
+
+// What the server says about ourselves (mute / screen share permission set by the room owner).
+const ownInfo = computed(() => {
+  const cId = clientStore.clientState?.connectionId;
+  if (!cId) return undefined;
+  return vrSpaceStore.currentVrSpace?.clients[cId] as { role?: string, canShareScreen?: boolean, mutedByOwner?: boolean } | undefined;
+});
+
+// The owner of the room (and users with edit rights) can give guests the right to share their screen.
+const canManageScreenShare = computed(() => {
+  const me = clientStore.clientState?.userId;
+  const dbData = vrSpaceStore.currentVrSpace?.dbData;
+  if (!me || !dbData) return false;
+  return dbData.ownerUserId === me
+    || dbData.allowedUsers.some(u => u.user.userId === me && hasAtLeastPermissionLevel(u.permissionLevel, 'edit'));
+});
+async function setMicrophoneMuted(connectionId: string, muted: boolean) {
+  try {
+    await connectionStore.client.vr.setMicrophoneMuted.mutate({ connectionId: connectionId as any, muted });
+  } catch (e) {
+    console.error('could not change microphone mute', e);
+  }
+}
+async function setScreenSharePermission(connectionId: string, allowed: boolean) {
+  try {
+    await connectionStore.client.vr.setScreenSharePermission.mutate({ connectionId: connectionId as any, allowed });
+  } catch (e) {
+    console.error('could not change screen share permission', e);
+  }
+}
 // const soupStore = useSoupStore();
 
 // Props & emits
@@ -236,6 +298,29 @@ const leftControllerConnected = ref(false);
 
 const modelTag = ref<Entity>();
 const cameraTag = ref<Entity>();
+const thirdCameraTag = ref<Entity>();
+
+// First person (the head camera) or third person (a camera behind the head). Toggle with the V key or the button.
+const thirdPerson = ref(false);
+function setThirdPerson(on: boolean) {
+  thirdPerson.value = on;
+  (on ? thirdCameraTag : cameraTag).value?.setAttribute('camera', 'active', true);
+  // The head camera carries WASD and mouse look; A-Frame pauses it when it is not the active camera (third-person-camera resumes it).
+  cameraTag.value?.play();
+  (document.activeElement as HTMLElement | null)?.blur?.();
+}
+function toggleThirdPerson() {
+  setThirdPerson(!thirdPerson.value);
+}
+function onKeyToggleView(e: KeyboardEvent) {
+  if (e.code !== 'KeyV' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = e.target as HTMLElement | null;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+  toggleThirdPerson();
+}
+onMounted(() => window.addEventListener('keydown', onKeyToggleView));
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeyToggleView));
+
 const threeCamera = shallowRef<THREE.PerspectiveCamera>();
 const camerarigTag = ref<Entity>();
 const leftHandTag = ref<Entity>();

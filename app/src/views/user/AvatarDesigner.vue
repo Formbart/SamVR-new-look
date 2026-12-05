@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { ref, type Ref, reactive, nextTick, watch, onMounted } from 'vue';
+import { ref, type Ref, reactive, nextTick, watch, onMounted, computed } from 'vue';
+import { cloneDeep, debounce } from 'lodash-es';
 import { type Entity } from 'aframe';
 import { stringify, parse } from 'devalue';
+import { useRoute, useRouter } from 'vue-router';
 
 import MaxWidth7xl from '@/components/layout/MaxWidth7xl.vue';
 import PopUp from '@/components/PopUp.vue';
@@ -19,17 +21,90 @@ import { Popover, PopoverButton, PopoverPanel } from '@headlessui/vue';
 import { Vue3ColorPicker } from '@cyhnkckali/vue3-color-picker';
 import '@cyhnkckali/vue3-color-picker/dist/style.css';
 import WaitForAframe from '@/components/WaitForAframe.vue';
-import { avatarAssets, type AvatarDesign, defaultAvatarDesign, type PartKeyWithColor, skinParts } from 'schemas';
+import AraBuilder from '@/components/avatar/AraBuilder.vue';
+import { avatarAssets, type AraAvatar, type AvatarDesign, defaultAvatarDesign, type PartKeyWithColor, skinParts } from 'schemas';
 
 import { useConnectionStore } from '@/stores/connectionStore';
 import { useClientStore } from '@/stores/clientStore';
 import { useAuthStore } from '@/stores/authStore';
 
+const route = useRoute();
+const router = useRouter();
+// Set when a guest is sent here before entering a 3D environment: where to continue afterwards.
+const nextPath = computed(() => {
+  const n = route.query.next;
+  return typeof n === 'string' && n.startsWith('/') && !n.startsWith('//') ? n : undefined;
+});
+function continueToSpace() {
+  try { sessionStorage.setItem('guestAvatarStepDone', '1'); } catch { /* ignore */ }
+  if (!nextPath.value) return;
+  // Guests: reload so the connection starts over with the avatar that was just saved
+  // (it is sent to the server and the other players when connecting).
+  if (authStore.role === 'guest') window.location.assign(nextPath.value);
+  else router.push(nextPath.value);
+}
+
 const connectionStore = useConnectionStore();
 const clientStore = useClientStore()
 const authStore = useAuthStore();
 
-const currentAvatarSettings = reactive<AvatarDesign>(defaultAvatarDesign);
+// Cloned so that choosing an Ara avatar here never leaks into the shared default design used as fallback elsewhere.
+const currentAvatarSettings = reactive<AvatarDesign>(cloneDeep(defaultAvatarDesign));
+
+// ---- Ara 3D: realistic, full-body, animated human avatars ----
+const araMode = computed(() => !!currentAvatarSettings.ara);
+const araPresets = ref<readonly string[]>([]);
+const araPreviewTag = ref<Entity>();
+const araLoadError = ref('');
+const araBuilding = ref(false);
+
+async function loadAraPresets() {
+  try {
+    const { PRESET_NAMES } = await import('ara3d');
+    araPresets.value = PRESET_NAMES;
+  } catch (e) {
+    console.error('Failed to load Ara 3D', e);
+    araLoadError.value = 'Kunde inte ladda Ara 3D.';
+  }
+}
+
+async function enableAra() {
+  if (!araPresets.value.length) await loadAraPresets();
+  currentAvatarSettings.ara = { preset: araPresets.value[0] ?? undefined, random: araPresets.value.length ? undefined : 1 };
+}
+function disableAra() {
+  currentAvatarSettings.ara = undefined;
+}
+function randomizeAra() {
+  currentAvatarSettings.ara = { random: Math.floor(Math.random() * 1_000_000), colors: currentAvatarSettings.ara?.colors };
+}
+// Senast lyckade karaktären: om ett val inte går att bygga går vi tillbaka till den.
+let araLastGood: AraAvatar | undefined;
+function onAraReady() {
+  araBuilding.value = false;
+  araLoadError.value = '';
+  araLastGood = currentAvatarSettings.ara ? cloneDeep(currentAvatarSettings.ara) : undefined;
+}
+function onAraError() {
+  araBuilding.value = false;
+  if (araLastGood) {
+    araLoadError.value = 'Det valet kunde inte byggas, så det förra utseendet är tillbaka.';
+    currentAvatarSettings.ara = cloneDeep(araLastGood);
+  } else {
+    araLoadError.value = 'Karaktären kunde inte byggas. Välj en färdig karaktär under Start.';
+  }
+}
+
+// Building a character takes a few seconds, so don't rebuild on every tiny change.
+const applyAraPreview = debounce(() => {
+  const el = araPreviewTag.value;
+  const ara = currentAvatarSettings.ara;
+  if (!el || !ara) return;
+  araBuilding.value = true;
+  el.setAttribute('ara-character', { design: JSON.stringify(ara), speed: 0 });
+}, 300);
+watch([() => JSON.stringify(currentAvatarSettings.ara ?? null), araPreviewTag], applyAraPreview);
+
 
 const partMap: Record<string, string> = {
   'eyes': 'Ögon',
@@ -44,6 +119,7 @@ const partMap: Record<string, string> = {
 };
 
 onMounted(() => {
+  loadAraPresets();
   if (authStore.isNotGuest) {
     const wasLoaded = loadAvatarFromClientState();
     if (!wasLoaded) {
@@ -73,6 +149,10 @@ function saveGuestAvatarSettingsToStorage() {
 }
 
 function randomizeAvatar() {
+  if (currentAvatarSettings.ara) {
+    randomizeAra();
+    return;
+  }
   for (const part in avatarAssets) {
     const partTyped = part as keyof typeof avatarAssets;
     const options = avatarAssets[partTyped];
@@ -87,6 +167,7 @@ function loadAvatarFromClientState() {
   if (avatarDesign) {
     currentAvatarSettings.parts = avatarDesign.parts;
     currentAvatarSettings.skinColor = avatarDesign.skinColor;
+    currentAvatarSettings.ara = avatarDesign.ara;
     return true;
   }
   return false;
@@ -101,6 +182,7 @@ function loadGuestAvatarFromStorage() {
     const parsedAvatarSettings = parse(loadedString);
     currentAvatarSettings.parts = parsedAvatarSettings.parts;
     currentAvatarSettings.skinColor = parsedAvatarSettings.skinColor;
+    currentAvatarSettings.ara = parsedAvatarSettings.ara;
     console.log("Loaded skin color", parsedAvatarSettings.skinColor);
     if (parsedAvatarSettings.skinColor) {
       skinColorIsActive.value = true
@@ -223,12 +305,38 @@ watch(currentColorPickerValue, (newColor, prevColor) => {
 
 <template>
   <WaitForAframe>
-    <MaxWidth7xl class="grid grid-cols-[5fr_7fr] gap-2">
+    <div v-if="nextPath" class="mx-2 mb-2 flex flex-wrap items-center justify-between gap-2 rounded-md bg-slate-800 p-3 text-white">
+      <span class="text-sm">Vill du bygga din avatar innan du går in? Du kan ändra den senare under Min avatar.</span>
+      <div class="flex gap-2">
+        <button class="btn btn-ghost btn-sm" type="button" @click="continueToSpace">Hoppa över</button>
+        <button class="btn btn-primary btn-sm" type="button" @click="continueToSpace">Klar, gå in</button>
+      </div>
+    </div>
+    <component :is="araMode ? 'div' : MaxWidth7xl" class="grid gap-2"
+      :class="araMode ? (nextPath ? 'h-[calc(100vh-9rem)]' : 'h-[calc(100vh-5rem)]') + ' min-h-[32rem] w-full grid-cols-[minmax(0,3fr)_minmax(24rem,2fr)] px-2' : 'grid-cols-[5fr_7fr]'">
       <!-- COLUMN 1 -->
-      <div
-        class="grid grid-cols-[minmax(min-content,1fr)_minmax(8rem,1.7fr)_auto] items-center gap-5 overflow-y-auto capitalize bg-slate-200 p-2 rounded-md">
-        <span class="col-start-1 label-text font-semibold">Hudfärg</span>
-        <div class="col-start-3">
+      <div class="items-center gap-5 overflow-y-auto bg-slate-200 p-2 rounded-md"
+        :class="araMode ? 'order-2 flex min-h-0 flex-col !items-stretch !gap-3' : 'grid grid-cols-[minmax(min-content,1fr)_minmax(8rem,1.7fr)_auto] capitalize'">
+        <!-- Avatar type -->
+        <div class="col-span-3 flex shrink-0 justify-center">
+          <div class="join">
+            <button class="btn btn-sm join-item" :class="{ 'btn-active btn-primary': !araMode }"
+              @click="disableAra">Klassisk</button>
+            <button class="btn btn-sm join-item" :class="{ 'btn-active btn-primary': araMode }"
+              @click="enableAra">Människa (Ara 3D)</button>
+          </div>
+        </div>
+
+        <!-- Ara 3D: stor byggare med flikar -->
+        <template v-if="araMode">
+          <p v-if="araLoadError" class="shrink-0 rounded bg-white px-2 py-1 text-sm text-error normal-case">{{ araLoadError }}</p>
+          <div class="min-h-0 grow">
+            <AraBuilder v-model="currentAvatarSettings.ara" :presets="araPresets" />
+          </div>
+        </template>
+
+        <span v-if="!araMode" class="col-start-1 label-text font-semibold">Hudfärg</span>
+        <div v-if="!araMode" class="col-start-3">
           <button class="btn btn-xs btn-circle btn-outline material-icons text-lg leading-none"
             :style="{ 'background': skinColorIsActive ? currentSkinColor : 'transparent' }" @click="popupSkin.open">
             <template v-if="!skinColorIsActive">
@@ -248,7 +356,7 @@ watch(currentColorPickerValue, (newColor, prevColor) => {
           </PopUp>
         </div>
         <template v-for="(partsList, key) in avatarAssets" :key="key">
-          <template v-if="avatarAssets[key].length > 1">
+          <template v-if="!araMode && avatarAssets[key].length > 1">
             <!-- <div class="col-start-1 col-span-3 divider divider-horizontal divider-neutral mt-1" /> -->
             <span class="col-start-1 label-text font-semibold">{{ partMap[key] }}</span>
             <div class=" flex max-w-56 bg-white join join-horizontal items-stretch justify-between gap-1">
@@ -317,7 +425,7 @@ watch(currentColorPickerValue, (newColor, prevColor) => {
             </div>
           </template>
         </template>
-        <div class="col-start-1 col-span-3 flex justify-center items-center gap-2 mt-1">
+        <div v-if="!araMode" class="col-start-1 col-span-3 flex justify-center items-center gap-2 mt-1">
           <button @click="randomizeAvatar" title="Randomisera avatar" class="btn text-slate-100 btn-sm bg-gradient-to-r from-blue-500 to-purple-500 flex items-center justify-center material-icons text-xl leading-none w-[10rem]
               bg-gradient-to-r from-blue-500 to-purple-500
            hover:bg-gradient-to-l hover:from-purple-500 hover:to-blue-500
@@ -343,7 +451,11 @@ watch(currentColorPickerValue, (newColor, prevColor) => {
 
 
       <!-- RIGHT COLUMN -->
-      <div class="rounded-md overflow-hidden">
+      <div class="rounded-md overflow-hidden relative" :class="araMode ? 'order-1 min-h-0' : ''">
+        <div v-if="araMode && araBuilding"
+          class="absolute top-2 left-2 z-10 rounded bg-white/80 px-2 py-1 text-sm shadow">
+          Bygger karaktär…
+        </div>
         <a-scene embedded ref="sceneTag" cursor="fuse:false; rayOrigin:mouse;" raycaster="objects: .clickable"
           xr-mode-ui="enabled: false;">
           <a-assets v-once timeout="25000">
@@ -358,7 +470,12 @@ watch(currentColorPickerValue, (newColor, prevColor) => {
           <a-entity laser-controls="hand: right" raycaster="objects: .clickable" />
 
 
-          <a-entity position="0 0.2 0">
+          <!-- Ara 3D preview (full body). Framing is a first guess: tune position/scale to taste. -->
+          <a-entity v-if="araMode" position="0 -0.5 0" scale="0.6 0.6 0.6">
+            <a-entity ref="araPreviewTag" @ara-character-ready="onAraReady"
+              @ara-character-error="onAraError" />
+          </a-entity>
+          <a-entity v-else position="0 0.2 0">
             <template v-for="(modelSetting, key) in currentAvatarSettings.parts" :key="key">
               <template v-if="modelSetting.model">
                 <template v-if="skinParts.includes(key)">
@@ -384,7 +501,7 @@ watch(currentColorPickerValue, (newColor, prevColor) => {
           <button @click="testValue = ''" class="btn btn-primary">test</button>
         </div> -->
       </div>
-    </MaxWidth7xl>
+    </component>
   </WaitForAframe>
 </template>
 

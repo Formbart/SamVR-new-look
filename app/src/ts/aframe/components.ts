@@ -42,6 +42,8 @@ import bvh from './bvh';
 import positionalAudio from './positional-audio';
 import sceneCleanup from './scene-cleanup';
 import orbitControls from './orbit-controls/orbit-controls';
+import araCharacter from './ara-character';
+import thirdPerson from './third-person';
 
 let componentsAreRegistered = false;
 
@@ -79,6 +81,8 @@ export default async function () {
   tickCounter();
   bvh();
   sceneCleanup();
+  araCharacter();
+  thirdPerson();
 
   // We had to tweak the orbit controls to avoid grab cursor leaking outside canvas element. Pull request is submitted to superframe.
   orbitControls();
