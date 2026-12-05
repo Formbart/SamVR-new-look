@@ -9,10 +9,15 @@ Some of the key features:
 - Visitors can enter the 3D evironment, where they can move around and talk to each other.
 - Avatars in 3D evironment uses spatial audio so visitors can hear each other better when their avatars are standing close.
 
-## Install locally on Windows (Swedish guides)
-- **Easiest:** download `SamVR-Setup.exe` from the Releases page and run it. No Node or Docker needed. How to build it: [INSTALLERA-EXE.md](INSTALLERA-EXE.md)
-- **On a web server (Ubuntu + domain, one command):** see [INSTALLERA-SERVER.md](INSTALLERA-SERVER.md)
-- **From source (Node 24 + Docker Desktop):** run `lokalt-paket\1-installera.bat`, then `2-starta.bat`. See [INSTALLERA-LOKALT.md](INSTALLERA-LOKALT.md)
+## Choose how to install SamVR (guides in Swedish)
+
+| I want to... | Do this |
+| --- | --- |
+| **Try SamVR on my own Windows computer** (no server, no domain) | Download `SamVR-Setup.exe` from [Releases](../../releases/latest) and run it. Guide: [INSTALLERA-EXE.md](INSTALLERA-EXE.md) |
+| **Run SamVR on a web server** with my own domain, for many users | One command on an Ubuntu server. Guide: [INSTALLERA-SERVER.md](INSTALLERA-SERVER.md) |
+| **Develop or run from source** on Windows (Node 24 + Docker Desktop) | Run `lokalt-paket\1-installera.bat`, then `2-starta.bat`. Guide: [INSTALLERA-LOKALT.md](INSTALLERA-LOKALT.md) |
+
+`SamVR-Setup.exe` is for local use on Windows only. For servers, follow the server guide instead (there is nothing to download).
 
 ## Installation
 > [!NOTE]
