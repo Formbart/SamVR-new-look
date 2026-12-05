@@ -11,3 +11,6 @@ certs/*.pem
 # SamVR new look: local-only files
 app/certs-quest/
 samvr-ara-avatars*.patch
+installer/staging/
+installer/nedladdat/
+installer/output/

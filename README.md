@@ -9,6 +9,10 @@ Some of the key features:
 - Visitors can enter the 3D evironment, where they can move around and talk to each other.
 - Avatars in 3D evironment uses spatial audio so visitors can hear each other better when their avatars are standing close.
 
+## Install locally on Windows (Swedish guides)
+- **Easiest:** download `SamVR-Setup.exe` from the Releases page and run it. No Node or Docker needed. How to build it: [INSTALLERA-EXE.md](INSTALLERA-EXE.md)
+- **From source (Node 24 + Docker Desktop):** run `lokalt-paket\1-installera.bat`, then `2-starta.bat`. See [INSTALLERA-LOKALT.md](INSTALLERA-LOKALT.md)
+
 ## Installation
 > [!NOTE]
 > **Prerequisites**: Initially you will need [Git](https://git-scm.com/) to be able to fetch the repository. Git is installed by default on most linux systems.
