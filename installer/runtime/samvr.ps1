@@ -64,7 +64,13 @@ if ($Action -eq 'setup') {
   Set-Content -Path $flag -Value (Get-Date -Format s)
   Write-Host ''
   Write-Host 'Klart! Starta SamVR fran Start-menyn eller skrivbordsikonen.' -ForegroundColor Green
-  Write-Host ('Admin: ' + [char]0x00F6 + 'verchefen   Losenord: ' + (EnvValue 'ADMIN_PASSWORD') + '   (finns ocksa i filen .env)')
+  $o = [char]0x00F6; $a = [char]0x00E4; $G = [char]0x00C4
+  $user = $o + 'verchefen'
+  $login = Join-Path $app 'INLOGGNING.txt'
+  $txt = @('SamVR - inloggning', '', 'Adress:   http://localhost:5173', ('Admin:    ' + $user), ('Losenord: ' + (EnvValue 'ADMIN_PASSWORD')), '', ('Prova utan konto: v' + $a + 'lj Bes' + $o + 'k som g' + $a + 'st p' + $a + ' startsidan.'), 'Losenordet star ocksa i filen .env i installationsmappen.', 'Starta SamVR fran Start-menyn (Starta SamVR), stoppa med Stoppa SamVR.')
+  Set-Content -Path $login -Value $txt -Encoding UTF8
+  Write-Host ('Inloggningsuppgifter sparade i: ' + $login)
+  Start-Process notepad.exe -ArgumentList ('"' + $login + '"')
   & (Join-Path $pgBin 'pg_ctl.exe') -D $pgData -m fast stop *> $null
   Read-Host 'Tryck Enter for att fortsatta'
   exit 0

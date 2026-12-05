@@ -26,6 +26,7 @@ Source: "staging\app\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdir
 [Icons]
 Name: "{autoprograms}\SamVR\Starta SamVR"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\installer-runtime\samvr.ps1"" start"; WorkingDir: "{app}"
 Name: "{autoprograms}\SamVR\Stoppa SamVR"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\installer-runtime\samvr.ps1"" stop"; WorkingDir: "{app}"
+Name: "{autoprograms}\SamVR\Inloggningsuppgifter"; Filename: "{app}\INLOGGNING.txt"
 Name: "{autodesktop}\Starta SamVR"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\installer-runtime\samvr.ps1"" start"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
