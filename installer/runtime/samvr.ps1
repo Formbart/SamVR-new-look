@@ -8,6 +8,8 @@ $pgData = Join-Path $app 'data\pg'
 $pgPort = 5433
 $flag   = Join-Path $app 'data\setup-klar.txt'
 $pnpm   = Join-Path $app 'tools\pnpm.cmd'
+$env:DATABASE_PORT = [string]$pgPort
+$env:npm_config_store_dir = Join-Path $app 'data\pnpm-store'
 $env:PATH = (Join-Path $app 'node') + ';' + $pgBin + ';' + $env:PATH
 Set-Location $app
 
@@ -36,7 +38,7 @@ if ($Action -eq 'setup') {
   $ok = $false
   for ($try = 1; $try -le 4 -and -not $ok; $try++) {
     if ($try -gt 1) { Write-Host ('Forsok ' + $try + ' av 4 (filer kan vara last av antivirus) ...'); Start-Sleep -Seconds 5 }
-    & $pnpm install
+    if ($try -eq 1) { & $pnpm install } else { & $pnpm install --force }
     $ok = ($LASTEXITCODE -eq 0)
   }
   if (-not $ok) { Fail 'pnpm install misslyckades. Kontrollera internet, och installera helst i C:\SamVR.' }

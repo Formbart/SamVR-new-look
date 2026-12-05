@@ -14,3 +14,4 @@ samvr-ara-avatars*.patch
 installer/staging/
 installer/nedladdat/
 installer/output/
+.pnpm-store/

@@ -23,7 +23,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0skapa-env.ps1" || (pau
 
 echo.
 echo [2/4] Installerar programpaket (kan ta flera minuter) ...
-call npx -y pnpm@9.15.5 install || (echo Installationen misslyckades. & pause & exit /b 1)
+set "npm_config_store_dir=%CD%\.pnpm-store"
+call npx -y pnpm@9.15.5 install
+if errorlevel 1 (
+  echo Forsoker igen med ren installation ...
+  call npx -y pnpm@9.15.5 install --force || (echo Installationen misslyckades. Kontrollera internet och kor igen. & pause & exit /b 1)
+)
 
 echo.
 echo [3/4] Startar databasen ...
