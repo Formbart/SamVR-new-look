@@ -1,3 +1,4 @@
+param([int]$DbPort = 5432)
 # Skapar .env fran example.env med slumpade hemligheter for lokal korning.
 $root = Split-Path -Parent $PSScriptRoot
 $example = Join-Path $root 'example.env'
@@ -18,6 +19,7 @@ $values = @{
   'JWT_SECRET'        = New-Secret 40
   'ADMIN_PASSWORD'    = New-Secret 16
 }
+if ($DbPort -ne 5432) { $values['DATABASE_URL'] = 'postgresql://postgres:${DATABASE_PASSWORD}@localhost:' + $DbPort + '/${DATABASE_NAME}?schema=public' }
 $lines = Get-Content $example | ForEach-Object {
   $line = $_
   foreach ($k in $values.Keys) {

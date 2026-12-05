@@ -1,0 +1,110 @@
+# SamVR - korning av lokal installation (egen Node + egen PostgreSQL, ingen Docker).
+# Anvandning: samvr.ps1 setup | start | stop
+param([Parameter(Position=0)][ValidateSet('setup','start','stop')][string]$Action = 'start')
+$ErrorActionPreference = 'Stop'
+$app    = Split-Path -Parent $PSScriptRoot
+$pgBin  = Join-Path $app 'pgsql\bin'
+$pgData = Join-Path $app 'data\pg'
+$pgPort = 5433
+$flag   = Join-Path $app 'data\setup-klar.txt'
+$pnpm   = Join-Path $app 'tools\pnpm.cmd'
+$env:PATH = (Join-Path $app 'node') + ';' + $pgBin + ';' + $env:PATH
+Set-Location $app
+
+function Fail($msg) { Write-Host ''; Write-Host ('FEL: ' + $msg) -ForegroundColor Red; Read-Host 'Tryck Enter for att stanga'; exit 1 }
+function EnvValue($name) {
+  $m = Select-String -Path (Join-Path $app '.env') -Pattern ('^' + $name + '="?([^"]*)"?\s*$') | Select-Object -First 1
+  if ($m) { $m.Matches[0].Groups[1].Value } else { $null }
+}
+function PgRunning { & (Join-Path $pgBin 'pg_ctl.exe') -D $pgData status *> $null; return ($LASTEXITCODE -eq 0) }
+function StartPg {
+  if (PgRunning) { return }
+  & (Join-Path $pgBin 'pg_ctl.exe') -D $pgData -o "-p $pgPort -c listen_addresses=127.0.0.1" -l (Join-Path $app 'data\pg.log') -w start
+  if ($LASTEXITCODE -ne 0) { Fail 'Kunde inte starta databasen. Se data\pg.log' }
+}
+function Listening($port) { [bool](Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue) }
+
+if ($Action -eq 'setup') {
+  Write-Host '=== SamVR: forsta installationen (kan ta flera minuter, internet behovs) ===' -ForegroundColor Cyan
+  New-Item -ItemType Directory -Force -Path (Join-Path $app 'data') | Out-Null
+
+  Write-Host '[1/5] Skapar installningar (.env) ...'
+  & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $app 'lokalt-paket\skapa-env.ps1') -DbPort $pgPort
+  if ($LASTEXITCODE -ne 0) { Fail 'Kunde inte skapa .env' }
+
+  Write-Host '[2/5] Installerar programpaket ...'
+  & $pnpm install
+  if ($LASTEXITCODE -ne 0) { Fail 'pnpm install misslyckades (kontrollera internetanslutningen)' }
+
+  Write-Host '[3/5] Skapar databasen ...'
+  $dbPass = EnvValue 'DATABASE_PASSWORD'; $dbName = EnvValue 'DATABASE_NAME'
+  if (-not $dbPass -or -not $dbName) { Fail 'Hittar inte databasuppgifter i .env' }
+  if (-not (Test-Path (Join-Path $pgData 'PG_VERSION'))) {
+    $pw = Join-Path $env:TEMP ('samvr-pw-' + [guid]::NewGuid().ToString('N') + '.txt')
+    [IO.File]::WriteAllText($pw, $dbPass)
+    & (Join-Path $pgBin 'initdb.exe') -D $pgData -U postgres -A scram-sha-256 --pwfile=$pw -E UTF8 --no-locale
+    $code = $LASTEXITCODE
+    Remove-Item $pw -Force -ErrorAction SilentlyContinue
+    if ($code -ne 0) { Fail 'initdb misslyckades' }
+  }
+  StartPg
+  $env:PGPASSWORD = $dbPass
+  & (Join-Path $pgBin 'createdb.exe') -h 127.0.0.1 -p $pgPort -U postgres $dbName 2>$null
+  $env:PGPASSWORD = $null
+
+  Write-Host '[4/5] Skapar tabeller ...'
+  Push-Location (Join-Path $app 'backend\database')
+  & $pnpm run migrate
+  if ($LASTEXITCODE -ne 0) { Pop-Location; Fail 'Databasmigreringen misslyckades' }
+  Write-Host '[5/5] Skapar admin-konto ...'
+  & $pnpm run seed
+  if ($LASTEXITCODE -ne 0) { Pop-Location; Fail 'Skapande av admin-konto misslyckades' }
+  Pop-Location
+
+  Set-Content -Path $flag -Value (Get-Date -Format s)
+  Write-Host ''
+  Write-Host 'Klart! Starta SamVR fran Start-menyn eller skrivbordsikonen.' -ForegroundColor Green
+  Write-Host ('Admin: ' + [char]0x00F6 + 'verchefen   Losenord: ' + (EnvValue 'ADMIN_PASSWORD') + '   (finns ocksa i filen .env)')
+  & (Join-Path $pgBin 'pg_ctl.exe') -D $pgData -m fast stop *> $null
+  Read-Host 'Tryck Enter for att fortsatta'
+  exit 0
+}
+
+if ($Action -eq 'start') {
+  if (-not (Test-Path $flag)) { & $PSCommandPath setup; if (-not (Test-Path $flag)) { exit 1 } }
+  Write-Host 'Startar databasen ...'
+  StartPg
+  $services = @(
+    @{ Title = 'SamVR auth';        Port = 3333; Dir = 'backend\auth' },
+    @{ Title = 'SamVR fileserver';  Port = 9002; Dir = 'backend\fileserver' },
+    @{ Title = 'SamVR mediaserver'; Port = 9001; Dir = 'backend\mediaserver' },
+    @{ Title = 'SamVR app';         Port = 5173; Dir = 'app' }
+  )
+  foreach ($s in $services) {
+    if (Listening $s.Port) { Write-Host ($s.Title + ' kors redan'); continue }
+    $cmd = 'title ' + $s.Title + ' && "' + $pnpm + '" run dev'
+    Start-Process -FilePath 'cmd.exe' -ArgumentList '/k', $cmd -WorkingDirectory (Join-Path $app $s.Dir) -WindowStyle Minimized
+  }
+  Write-Host 'Vantar tills appen svarar (hogst ca 2 minuter) ...'
+  for ($i = 0; $i -lt 60 -and -not (Listening 5173); $i++) { Start-Sleep -Seconds 2 }
+  Start-Sleep -Seconds 5
+  Start-Process 'http://localhost:5173/'
+  Write-Host 'SamVR ar igang. Stang med "Stoppa SamVR" i Start-menyn.'
+  Start-Sleep -Seconds 4
+  exit 0
+}
+
+if ($Action -eq 'stop') {
+  foreach ($port in 5173, 3333, 9001, 9002) {
+    Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue |
+      ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
+  }
+  Get-Process cmd -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like 'SamVR *' } |
+    ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
+  if (Test-Path (Join-Path $pgData 'PG_VERSION')) {
+    & (Join-Path $pgBin 'pg_ctl.exe') -D $pgData -m fast stop *> $null
+  }
+  Write-Host 'SamVR stoppat.'
+  Start-Sleep -Seconds 2
+  exit 0
+}
