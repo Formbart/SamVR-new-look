@@ -33,8 +33,13 @@ if ($Action -eq 'setup') {
   if ($LASTEXITCODE -ne 0) { Fail 'Kunde inte skapa .env' }
 
   Write-Host '[2/5] Installerar programpaket ...'
-  & $pnpm install
-  if ($LASTEXITCODE -ne 0) { Fail 'pnpm install misslyckades (kontrollera internetanslutningen)' }
+  $ok = $false
+  for ($try = 1; $try -le 4 -and -not $ok; $try++) {
+    if ($try -gt 1) { Write-Host ('Forsok ' + $try + ' av 4 (filer kan vara last av antivirus) ...'); Start-Sleep -Seconds 5 }
+    & $pnpm install
+    $ok = ($LASTEXITCODE -eq 0)
+  }
+  if (-not $ok) { Fail 'pnpm install misslyckades. Kontrollera internet, och installera helst i C:\SamVR.' }
 
   Write-Host '[3/5] Skapar databasen ...'
   $dbPass = EnvValue 'DATABASE_PASSWORD'; $dbName = EnvValue 'DATABASE_NAME'
