@@ -21,3 +21,10 @@ En vanlig Windows-installerare. Den innehåller egen Node 24 och egen PostgreSQL
 - Avinstallation tar bort allt, även databasen med rum och användare.
 - Windows kan visa "Okänd utgivare" (SmartScreen) eftersom exe-filen inte är kodsignerad. Välj "Mer info" och "Kör ändå".
 - Windows-brandväggen kan fråga om Node får ta emot anslutningar. Välj privata nätverk.
+
+## Uppdatera
+
+1. Välj **Stoppa SamVR** i Start-menyn.
+2. Ladda ner den nya `SamVR-Setup.exe` från Releases-sidan på GitHub.
+3. Kör den och välj **samma mapp** som förut (`C:\SamVR`). Rum, användare och lösenord finns kvar, eftersom databasen och `.env` inte rörs.
+4. Starta med **Starta SamVR**.

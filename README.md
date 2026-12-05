@@ -11,6 +11,7 @@ Some of the key features:
 
 ## Install locally on Windows (Swedish guides)
 - **Easiest:** download `SamVR-Setup.exe` from the Releases page and run it. No Node or Docker needed. How to build it: [INSTALLERA-EXE.md](INSTALLERA-EXE.md)
+- **On a web server (Ubuntu + domain, one command):** see [INSTALLERA-SERVER.md](INSTALLERA-SERVER.md)
 - **From source (Node 24 + Docker Desktop):** run `lokalt-paket\1-installera.bat`, then `2-starta.bat`. See [INSTALLERA-LOKALT.md](INSTALLERA-LOKALT.md)
 
 ## Installation
