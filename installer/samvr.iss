@@ -2,7 +2,7 @@
 [Setup]
 AppId={{6B1E7C52-3D0A-4F6B-9A57-5A4D2F0C8E11}
 AppName=SamVR
-AppVersion=1.2.1
+AppVersion=1.2.2
 AppPublisher=SamVR
 DefaultDirName={sd}\SamVR
 DefaultGroupName=SamVR

@@ -95,10 +95,16 @@ if ($Action -eq 'setup') {
   $ok = $false
   for ($try = 1; $try -le 4 -and -not $ok; $try++) {
     if ($try -gt 1) { Write-Host ('Forsok ' + $try + ' av 4 (filer kan vara last av antivirus) ...'); Start-Sleep -Seconds 5 }
-    if ($try -eq 1) { & $pnpm install } else { & $pnpm install --force }
+    # --ignore-scripts: mediasoups eget installationsskript kraschar pa vissa datorer (saknar node-fetch).
+    # Vi kor de skript som behovs separat nedan och anvander den fardiga workern vi hamtat sjalva.
+    if ($try -eq 1) { & $pnpm install --ignore-scripts } else { & $pnpm install --ignore-scripts --force }
     $ok = ($LASTEXITCODE -eq 0)
   }
   if (-not $ok) { Fail 'pnpm install misslyckades. Kontrollera 1) att internet fungerar, 2) att antivirus inte blockerar mappen C:\SamVR, 3) att du har minst 3 GB ledigt pa disken, och 4) att Visual C++ ar installerat (https://aka.ms/vs/17/release/vc_redist.x64.exe). Starta sedan om datorn och kor SamVR-Setup.exe igen.' }
+
+  Write-Host 'Kor installationsskript for de paket som behover det (esbuild, vue-demi, bcrypt) ...'
+  & $pnpm rebuild esbuild vue-demi bcrypt
+  if ($LASTEXITCODE -ne 0) { Fail 'Kunde inte slutfora installationen av programpaketen (pnpm rebuild). Starta om datorn och kor SamVR-Setup.exe igen. Fortsatter det, skicka C:\SamVR\data\installation.log till den som driftar SamVR.' }
 
   Status 'Steg 3 av 5: Skapar databasen ...'
   $dbPass = EnvValue 'DATABASE_PASSWORD'; $dbName = EnvValue 'DATABASE_NAME'
