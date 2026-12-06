@@ -1,6 +1,6 @@
 # SamVR - korning av lokal installation (egen Node + egen PostgreSQL, ingen Docker).
 # Anvandning: samvr.ps1 setup | start | stop
-param([Parameter(Position=0)][ValidateSet('setup','start','stop')][string]$Action = 'start')
+param([Parameter(Position=0)][ValidateSet('setup','start','stop')][string]$Action = 'start', [switch]$Hidden)
 $ErrorActionPreference = 'Stop'
 $app    = Split-Path -Parent $PSScriptRoot
 $pgBin  = Join-Path $app 'pgsql\bin'
@@ -13,7 +13,15 @@ $env:npm_config_store_dir = Join-Path $app 'data\pnpm-store'
 $env:PATH = (Join-Path $app 'node') + ';' + $pgBin + ';' + $env:PATH
 Set-Location $app
 
-function Fail($msg) { Write-Host ''; Write-Host ('FEL: ' + $msg) -ForegroundColor Red; Read-Host 'Tryck Enter for att stanga'; exit 1 }
+$statusFile = Join-Path $app 'data\setup-status.txt'
+$resultFile = Join-Path $app 'data\setup-resultat.txt'
+$logFile    = Join-Path $app 'data\installation.log'
+function Status($txt) { Write-Host $txt; if ($Hidden) { try { Set-Content -Path $statusFile -Value $txt -Encoding ASCII } catch {} } }
+function Fail($msg) {
+  Write-Host ''; Write-Host ('FEL: ' + $msg) -ForegroundColor Red
+  if ($Hidden) { try { Set-Content -Path $resultFile -Value ('FEL: ' + $msg) -Encoding ASCII } catch {}; exit 1 }
+  Read-Host 'Tryck Enter for att stanga'; exit 1
+}
 function EnvValue($name) {
   $m = Select-String -Path (Join-Path $app '.env') -Pattern ('^' + $name + '="?([^"]*)"?\s*$') | Select-Object -First 1
   if ($m) { $m.Matches[0].Groups[1].Value } else { $null }
@@ -50,15 +58,16 @@ function Listening($port) { [bool](Get-NetTCPConnection -State Listen -LocalPort
 if ($Action -eq 'setup') {
   Write-Host '=== SamVR: forsta installationen (kan ta flera minuter, internet behovs) ===' -ForegroundColor Cyan
   New-Item -ItemType Directory -Force -Path (Join-Path $app 'data') | Out-Null
+  try { Start-Transcript -Path $logFile -Append -Force | Out-Null } catch {}
 
-  Write-Host '[1/5] Skapar installningar (.env) ...'
+  Status 'Steg 1 av 5: Skapar installningar ...'
   & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $app 'lokalt-paket\skapa-env.ps1') -DbPort $pgPort
   if ($LASTEXITCODE -ne 0) { Fail 'Kunde inte skapa .env' }
 
-  Write-Host '[1b/5] Kontrollerar att Windows har det som behovs ...'
+  Status 'Steg 1 av 5: Kontrollerar att Windows har det som behovs ...'
   EnsureVcRuntime
 
-  Write-Host '[2/5] Installerar programpaket ...'
+  Status 'Steg 2 av 5: Hamtar och installerar programpaket (det har tar langst tid, ca 5-15 minuter) ...'
   $ok = $false
   for ($try = 1; $try -le 4 -and -not $ok; $try++) {
     if ($try -gt 1) { Write-Host ('Forsok ' + $try + ' av 4 (filer kan vara last av antivirus) ...'); Start-Sleep -Seconds 5 }
@@ -67,7 +76,7 @@ if ($Action -eq 'setup') {
   }
   if (-not $ok) { Fail 'pnpm install misslyckades. Kontrollera 1) att internet fungerar, 2) att antivirus inte blockerar mappen C:\SamVR, 3) att du har minst 3 GB ledigt pa disken, och 4) att Visual C++ ar installerat (https://aka.ms/vs/17/release/vc_redist.x64.exe). Starta sedan om datorn och kor SamVR-Setup.exe igen.' }
 
-  Write-Host '[3/5] Skapar databasen ...'
+  Status 'Steg 3 av 5: Skapar databasen ...'
   $dbPass = EnvValue 'DATABASE_PASSWORD'; $dbName = EnvValue 'DATABASE_NAME'
   if (-not $dbPass -or -not $dbName) { Fail 'Hittar inte databasuppgifter i .env' }
   if (-not (Test-Path (Join-Path $pgData 'PG_VERSION'))) {
@@ -83,11 +92,11 @@ if ($Action -eq 'setup') {
   & (Join-Path $pgBin 'createdb.exe') -h 127.0.0.1 -p $pgPort -U postgres $dbName 2>$null
   $env:PGPASSWORD = $null
 
-  Write-Host '[4/5] Skapar tabeller ...'
+  Status 'Steg 4 av 5: Skapar tabeller ...'
   Push-Location (Join-Path $app 'backend\database')
   & $pnpm run migrate
   if ($LASTEXITCODE -ne 0) { Pop-Location; Fail 'Databasmigreringen misslyckades' }
-  Write-Host '[5/5] Skapar admin-konto ...'
+  Status 'Steg 5 av 5: Skapar admin-konto ...'
   & $pnpm run seed
   if ($LASTEXITCODE -ne 0) { Pop-Location; Fail 'Skapande av admin-konto misslyckades' }
   Pop-Location
@@ -103,6 +112,7 @@ if ($Action -eq 'setup') {
   Write-Host ('Inloggningsuppgifter sparade i: ' + $login)
   Start-Process notepad.exe -ArgumentList ('"' + $login + '"')
   & (Join-Path $pgBin 'pg_ctl.exe') -D $pgData -m fast stop *> $null
+  if ($Hidden) { try { Set-Content -Path $resultFile -Value 'OK' -Encoding ASCII } catch {}; try { Stop-Transcript | Out-Null } catch {}; exit 0 }
   Read-Host 'Tryck Enter for att fortsatta'
   exit 0
 }
