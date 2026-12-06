@@ -8,6 +8,14 @@ En vanlig Windows-installerare. Den innehåller egen Node 24 och egen PostgreSQL
 2. Dubbelklicka på `installer\bygg-installer.bat` (internet behövs, ca 500 MB hämtas första gången).
 3. Färdig fil: `installer\output\SamVR-Setup.exe`
 
+## Innan du installerar
+
+- Windows 10 eller 11, 64-bitars, internet och minst 3 GB ledigt diskutrymme.
+- Du behöver inte installera Node, Docker, Python eller databas.
+- Installationen installerar själv **Microsoft Visual C++ Redistributable** om det saknas (Windows frågar om tillstånd, klicka Ja). Utan det går inte ljud och video att köra.
+- Installationen tar 5 till 15 minuter. Stäng inte fönstret.
+- Om den misslyckas: starta om datorn och kör `SamVR-Setup.exe` igen.
+
 ## Mottagaren
 
 1. Kör `SamVR-Setup.exe` och följ guiden. Under installationen hämtas programpaket (internet behövs, några minuter).

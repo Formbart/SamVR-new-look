@@ -24,6 +24,27 @@ function StartPg {
   & (Join-Path $pgBin 'pg_ctl.exe') -D $pgData -o "-p $pgPort -c listen_addresses=127.0.0.1" -l (Join-Path $app 'data\pg.log') -w start
   if ($LASTEXITCODE -ne 0) { Fail 'Kunde inte starta databasen. Se data\pg.log' }
 }
+function VcRuntimeOk {
+  foreach ($d in 'vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll') { if (-not (Test-Path (Join-Path $env:windir ('System32\' + $d)))) { return $false } }
+  return $true
+}
+function EnsureVcRuntime {
+  if (VcRuntimeOk) { Write-Host 'Visual C++ finns redan - bra.'; return }
+  Write-Host 'Datorn saknar "Microsoft Visual C++ Redistributable" som SamVR behover. Hamtar och installerar det nu ...' -ForegroundColor Yellow
+  Write-Host 'Windows kan fraga om tillstand (klicka Ja).'
+  $f = Join-Path $env:TEMP 'vc_redist.x64.exe'
+  try {
+    Invoke-WebRequest 'https://aka.ms/vs/17/release/vc_redist.x64.exe' -OutFile $f -UseBasicParsing
+    $p = Start-Process -FilePath $f -ArgumentList '/install','/quiet','/norestart' -Verb RunAs -Wait -PassThru
+    Write-Host ('Visual C++ klart (kod ' + $p.ExitCode + ').')
+  } catch {
+    Write-Host ('Kunde inte installera Visual C++ automatiskt: ' + $_.Exception.Message) -ForegroundColor Red
+  }
+  if (-not (VcRuntimeOk)) {
+    Fail ('Visual C++ saknas fortfarande. Gor sa har: 1) Ladda ned och kor https://aka.ms/vs/17/release/vc_redist.x64.exe  2) Starta om datorn  3) Kor SamVR-Setup.exe igen.')
+  }
+}
+
 function Listening($port) { [bool](Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue) }
 
 if ($Action -eq 'setup') {
@@ -34,6 +55,9 @@ if ($Action -eq 'setup') {
   & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $app 'lokalt-paket\skapa-env.ps1') -DbPort $pgPort
   if ($LASTEXITCODE -ne 0) { Fail 'Kunde inte skapa .env' }
 
+  Write-Host '[1b/5] Kontrollerar att Windows har det som behovs ...'
+  EnsureVcRuntime
+
   Write-Host '[2/5] Installerar programpaket ...'
   $ok = $false
   for ($try = 1; $try -le 4 -and -not $ok; $try++) {
@@ -41,7 +65,7 @@ if ($Action -eq 'setup') {
     if ($try -eq 1) { & $pnpm install } else { & $pnpm install --force }
     $ok = ($LASTEXITCODE -eq 0)
   }
-  if (-not $ok) { Fail 'pnpm install misslyckades. Kontrollera internet, och installera helst i C:\SamVR.' }
+  if (-not $ok) { Fail 'pnpm install misslyckades. Kontrollera 1) att internet fungerar, 2) att antivirus inte blockerar mappen C:\SamVR, 3) att du har minst 3 GB ledigt pa disken, och 4) att Visual C++ ar installerat (https://aka.ms/vs/17/release/vc_redist.x64.exe). Starta sedan om datorn och kor SamVR-Setup.exe igen.' }
 
   Write-Host '[3/5] Skapar databasen ...'
   $dbPass = EnvValue 'DATABASE_PASSWORD'; $dbName = EnvValue 'DATABASE_NAME'

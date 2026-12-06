@@ -1,0 +1,19 @@
+﻿Innan du installerar SamVR
+
+Det här behöver du:
+ - Windows 10 eller 11, 64-bitars.
+ - Internet under hela installationen. Programpaket hämtas (ca 500 MB) och det kan ta 5-15 minuter. Stäng inte fönstret under tiden.
+ - Minst 3 GB ledigt diskutrymme. SamVR installeras i C:\SamVR.
+ - Du behöver inte installera Node, Docker, Python eller en databas. Det följer med.
+
+Det här kan hända:
+ - Windows visar "Okänd utgivare" (SmartScreen). Välj "Mer info" och sedan "Kör ändå". Det beror på att installationsprogrammet inte är kodsignerat.
+ - Windows kan be om tillstånd (klicka Ja) när "Microsoft Visual C++" installeras. Det behövs för ljud och video. Installationen gör det själv om det saknas.
+ - Windows-brandväggen kan fråga om Node får ta emot anslutningar. Välj privata nätverk.
+ - Antivirus kan sakta ned eller blockera installationen. Tillåt mappen C:\SamVR om det händer.
+
+Bra att göra först:
+ - Stäng andra program som kör en databas på port 5433 eller webbservrar på portarna 5173, 9001, 9002 eller 3333.
+ - Om installationen misslyckas: starta om datorn och kör SamVR-Setup.exe igen. Skicka texten från fönstret till den som driftar SamVR.
+
+Uppdatera en befintlig installation: välj "Stoppa SamVR" i Start-menyn först, kör sedan den nya SamVR-Setup.exe och välj samma mapp (C:\SamVR). Rum, användare och lösenord finns kvar.
