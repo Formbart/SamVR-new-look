@@ -53,7 +53,30 @@ function EnsureVcRuntime {
   }
 }
 
+# mediasoup behover en fardig "worker". Vi hamtar den sjalva sa att installationen inte
+# beror pa mediasoups eget installationssteg (som kan misslyckas pa vissa datorer).
+$mediasoupVersion = '3.15.2'
+$workerDir = Join-Path $app 'data\mediasoup-worker'
+function FindWorkerExe { Get-ChildItem -Path $workerDir -Filter 'mediasoup-worker.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 }
+function UseWorker { $w = FindWorkerExe; if ($w) { $env:MEDIASOUP_WORKER_BIN = $w.FullName; return $true }; return $false }
+function EnsureWorker {
+  if (UseWorker) { return }
+  try {
+    New-Item -ItemType Directory -Force -Path $workerDir | Out-Null
+    $tgz = Join-Path $env:TEMP ('mediasoup-worker-' + $mediasoupVersion + '.tgz')
+    $url = 'https://github.com/versatica/mediasoup/releases/download/' + $mediasoupVersion + '/mediasoup-worker-' + $mediasoupVersion + '-win32-x64.tgz'
+    Write-Host ('Hamtar mediasoup-worker: ' + $url)
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    Invoke-WebRequest -Uri $url -OutFile $tgz -UseBasicParsing
+    & tar.exe -xzf $tgz -C $workerDir
+    Remove-Item $tgz -Force -ErrorAction SilentlyContinue
+    if (UseWorker) { Write-Host ('mediasoup-worker klar: ' + $env:MEDIASOUP_WORKER_BIN) } else { Write-Host 'Varning: hittade ingen mediasoup-worker.exe efter uppackning.' }
+  } catch { Write-Host ('Varning: kunde inte hamta mediasoup-worker (' + $_.Exception.Message + '). Fortsatter anda.') }
+}
+
 function Listening($port) { [bool](Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue) }
+
+[void](UseWorker)
 
 if ($Action -eq 'setup') {
   Write-Host '=== SamVR: forsta installationen (kan ta flera minuter, internet behovs) ===' -ForegroundColor Cyan
@@ -68,6 +91,7 @@ if ($Action -eq 'setup') {
   EnsureVcRuntime
 
   Status 'Steg 2 av 5: Hamtar och installerar programpaket (det har tar langst tid, ca 5-15 minuter) ...'
+  EnsureWorker
   $ok = $false
   for ($try = 1; $try -le 4 -and -not $ok; $try++) {
     if ($try -gt 1) { Write-Host ('Forsok ' + $try + ' av 4 (filer kan vara last av antivirus) ...'); Start-Sleep -Seconds 5 }
