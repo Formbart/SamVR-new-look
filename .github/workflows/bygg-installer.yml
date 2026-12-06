@@ -2,6 +2,9 @@ name: Bygg SamVR-Setup.exe
 
 on:
   workflow_dispatch:
+  push:
+    branches: [installer-forkrav]
+    paths: ['.github/workflows/bygg-installer.yml']
 
 jobs:
   bygg:
