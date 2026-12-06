@@ -141,6 +141,12 @@ const router = createRouter({
               component: () => import('@/views/user/UnitMediaView.vue'),
             },
             {
+              path: 'manual',
+              name: 'manual',
+              meta: { requiredRole: 'guest', breadcrumb: 'Manual' },
+              component: () => import('@/views/public/ManualView.vue'),
+            },
+            {
               path: 'messages',
               name: 'messages',
               meta: { requiredRole: 'user', breadcrumb: 'Meddelanden' },
@@ -231,6 +237,12 @@ const router = createRouter({
           meta: { breadcrumbIgnore: true },
           // component:  () => import('@/views/admin/AdminHomeView.vue'),
           redirect: { name: 'start' },
+        },
+        {
+          path: 'miljoer',
+          name: 'adminPresets',
+          meta: { requiredRole: 'god', breadcrumb: 'Färdiga miljöer' },
+          component: () => import('@/views/admin/AdminPresetsView.vue'),
         },
         {
           path: 'usermanager',

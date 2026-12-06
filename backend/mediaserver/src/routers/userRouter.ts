@@ -6,7 +6,7 @@ log.enable(process.env.DEBUG);
 import { db, getPermissionLevelForTarget, groupUserPermissions, queryUserWithIncludes, schema, userSelectExcludePassword } from 'database';
 import { procedure as p, router, atLeastUserP, isUserClientM } from '../trpc/trpc.js';
 import { z } from 'zod';
-import { AvatarDesignSchema, LocalClientInitDataSchema, PermissionDeleteSchema, PermissionInsertSchema, UuidSchema, hasAtLeastPermissionLevel, hasAtLeastSecurityRole, isStreamPermission, isVrSpacePermission, type StreamId, type VrSpaceId } from 'schemas';
+import { AssetIdSchema, AvatarDesignSchema, LocalClientInitDataSchema, PermissionDeleteSchema, PermissionInsertSchema, UuidSchema, hasAtLeastPermissionLevel, hasAtLeastSecurityRole, isStreamPermission, isVrSpacePermission, type StreamId, type VrSpaceId } from 'schemas';
 import { Stream, VrSpace } from 'classes/InternalClasses.js';
 import { and, eq } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
@@ -36,6 +36,32 @@ export const userRouter = router({
     log.debug('initLocalClientData triggered');
     // log.debug('initLocalClientData', input);
     ctx.client.avatarDesign = input.avatarDesign;
+  }),
+  // Rename a file in the media library. The file extension is kept; only the name before it changes.
+  renameAsset: atLeastUserP.use(isUserClientM).input(z.object({ assetId: AssetIdSchema, name: z.string() })).mutation(async ({ ctx, input }) => {
+    let base = input.name.replace(/[\\/\u0000-\u001f]/g, '').trim();
+    await db.transaction(async tx => {
+      const [asset] = await tx.select().from(schema.assets).where(eq(schema.assets.assetId, input.assetId)).for('update');
+      if (!asset) throw new TRPCError({ code: 'NOT_FOUND', message: 'Filen finns inte' });
+      if (asset.ownerUserId !== ctx.userId) {
+        // Same rule as for deleting: platform administrators and administrators of the organization the file belongs to
+        const [caller] = await tx.select({ role: schema.users.role }).from(schema.users).where(eq(schema.users.userId, ctx.userId));
+        let allowed = !!caller && hasAtLeastSecurityRole(caller.role, 'superadmin');
+        if (!allowed && asset.organizationId) {
+          const [membership] = await tx.select({ role: schema.organizationMembers.role }).from(schema.organizationMembers)
+            .where(and(eq(schema.organizationMembers.userId, ctx.userId), eq(schema.organizationMembers.organizationId, asset.organizationId)));
+          allowed = membership?.role === 'org_admin';
+        }
+        if (!allowed) throw new TRPCError({ code: 'FORBIDDEN', message: 'Du får inte döpa om den här filen' });
+      }
+      const ext = asset.assetFileExtension;
+      // If the new name already ends with the extension, do not add it twice
+      if (base.toLowerCase().endsWith(`.${ext.toLowerCase()}`)) base = base.slice(0, -(ext.length + 1)).trim();
+      base = base.slice(0, 150);
+      if (!base) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Namnet får inte vara tomt' });
+      await tx.update(schema.assets).set({ originalFileName: `${base}.${ext}` }).where(eq(schema.assets.assetId, input.assetId));
+    });
+    await ctx.client.loadDbDataAndNotifySelf('asset renamed');
   }),
   getAllUsers: atLeastUserP.use(isUserClientM).query(async ({ ctx }) => {
     const dbResponse = await db.query.users.findMany({
