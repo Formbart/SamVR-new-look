@@ -582,3 +582,16 @@ export const placedObjectsRelations = relations(placedObjects, ({ one }) => ({
 // 		references: [Stream.streamId]
 // 	}),
 // }));
+
+// Ready-made VR environments (3D model + navmesh) that only the platform's top administrator ("god") manages.
+// Everyone who may create environments can pick one. The model files are shared; deleting a preset keeps the files.
+export const presetVrSpaces = pgTable("PresetVrSpaces", {
+	presetId: uuid("presetId").defaultRandom().primaryKey().notNull(),
+	name: text("name").notNull(),
+	description: text("description"),
+	worldModelAssetId: uuid("worldModelAssetId").notNull().references(() => assets.assetId, { onDelete: 'restrict' }).$type<AssetId>(),
+	navMeshAssetId: uuid("navMeshAssetId").notNull().references(() => assets.assetId, { onDelete: 'restrict' }).$type<AssetId>(),
+	previewAssetId: uuid("previewAssetId").references(() => assets.assetId, { onDelete: 'set null' }).$type<AssetId>(),
+	createdByUserId: uuid("createdByUserId").references(() => users.userId, { onDelete: 'set null', onUpdate: 'cascade' }).$type<UserId>(),
+	...createdAndUpdatedAt,
+});

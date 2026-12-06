@@ -9,7 +9,7 @@
           <a-scene :background="`color: ${skyColor}`" renderer="logarithmicDepthBuffer: false" scene-cleanup
             ref="aframeScene" cursor="fuse:false; rayOrigin:mouse;"
             :raycaster="`objects: ${currentRaycastSelectorString}; mouseCursorStyleEnabled: ${pointerOnHover}`"
-            raycaster-update @raycast-update="setCursorIntersection($event.detail)">
+            raycaster-update @raycast-update="setCursorIntersection($event.detail)" @mousedown="onSceneMouseDown" @mousemove="onSceneMouseMove" @click="onSceneClick">
             <a-assets>
               <a-asset-item id="icon-font"
                 src="https://fonts.gstatic.com/s/materialicons/v70/flUhRq6tzZclQEJ-Vdg-IuiaDsNa.woff" />
@@ -18,11 +18,22 @@
               <a-entity ref="vrCursor">
                 <a-ring :visible="currentCursorMode === 'teleport'" transparent opacity="0.3" position="0 0 0.01"
                   radius-inner="0.13" radius-outer="0.17" material="shader: flat;" rotation="0 0 0" color="white" />
+                <!-- Preview of the object being placed (follows the cursor) -->
+                <a-entity v-if="hasAdminRights && currentlyMovedObject" position="0 0 0.02">
+                  <PlacedAsset v-if="isAsset(currentlyMovedObject)" :key="currentlyMovedObject.assetId"
+                    :asset="currentlyMovedObject" />
+                  <PlacedAsset v-else-if="currentlyMovedObject.type === 'asset' && currentlyMovedObject.asset"
+                    :key="currentlyMovedObject.placedObjectId" :asset="currentlyMovedObject.asset"
+                    :scale="currentlyMovedObject.scale ? arrToCoordString(currentlyMovedObject.scale) : ''" />
+                </a-entity>
               </a-entity>
               <a-video v-if="screenshareStream" :width="screenShareDimensions.width"
                 :height="screenShareDimensions.height" ref="screenShareAVideoTag" />
             </VrAFrame>
           </a-scene>
+
+          <!-- Media library to the right, only for those who can edit the space -->
+          <SceneMediaPanel v-if="hasAdminRights" />
 
           <!-- Components that render to multiple places in the DOM
          (for example both to UI and multiple places in the AFrame scene)
@@ -64,7 +75,12 @@ import { onBeforeMount, provide, ref, watch, getCurrentInstance, onBeforeUnmount
 import { type Entity, type Scene, THREE } from 'aframe';
 import WaitForAframe from '@/components/WaitForAframe.vue';
 import { useRouter } from 'vue-router';
-import { useCurrentCursorIntersection, type Tuple } from '@/composables/vrSpaceComposables';
+import { useCurrentCursorIntersection, useCurrentlyMovedObject, useDeselectOnEmptyClick, isAsset, type Tuple } from '@/composables/vrSpaceComposables';
+import SceneMediaPanel from '@/components/lobby/SceneMediaPanel.vue';
+import PlacedAsset from '@/components/entities/PlacedAsset.vue';
+import { useAuthStore } from '@/stores/authStore';
+import { hasAtLeastSecurityRole } from 'schemas';
+import { arrToCoordString } from '@/modules/3DUtils';
 import { deviceIsVRHeadset } from '@/composables/XRState';
 import UIOverlay from '@/components/UIOverlay.vue';
 import LaserTeleport from '@/components/lobby/LaserTeleport.vue';
@@ -74,11 +90,54 @@ import { useClientStore } from '@/stores/clientStore';
 import { useAsyncState, useDisplayMedia } from '@vueuse/core';
 import type { ProducerId } from 'schemas/mediasoup';
 import { aframeScene, overlayGUILeft, vrCursor } from '@/composables/teleportTargets';
-const { setCursorIntersection, currentCursorMode, setCursorEntityRef, pointerOnHover, currentRaycastSelectorString } = useCurrentCursorIntersection();
+const { onSceneMouseDown, onSceneMouseMove, onSceneClick } = useDeselectOnEmptyClick();
+const { setCursorIntersection, currentCursorMode, setCursorMode, setCursorEntityRef, pointerOnHover, currentRaycastSelectorString, onCursorClick, currentCursorTransform } = useCurrentCursorIntersection();
+const { currentlyMovedObject } = useCurrentlyMovedObject();
 
 const router = useRouter();
 const vrSpaceStore = useVrSpaceStore();
 const soupStore = useSoupStore();
+const authStore = useAuthStore();
+
+// Same rule as on the edit page: owner, admin permission or superadmin.
+const hasAdminRights = computed(() => {
+  const dbData = vrSpaceStore.currentVrSpace?.dbData;
+  if (!dbData) return false;
+  const hasAdminPermission = dbData.allowedUsers.some(p => p.user.userId === authStore.userId && p.permissionLevel === 'admin');
+  const isOwner = dbData.ownerUserId === authStore.userId;
+  return hasAtLeastSecurityRole(authStore.role, 'superadmin') || isOwner || hasAdminPermission;
+});
+
+// Place the picked library asset where the user clicks in the scene.
+onCursorClick(async () => {
+  if (!hasAdminRights.value || currentCursorMode.value !== 'place-asset') return;
+  const moved = currentlyMovedObject.value;
+  const transform = currentCursorTransform.value;
+  if (!moved || !transform) return;
+  // Leave place mode before the first await: one click can fire this handler several times, and a new
+  // library object would otherwise be placed once per event.
+  currentlyMovedObject.value = undefined;
+  setCursorMode(undefined);
+  if (isAsset(moved)) {
+    // A new object from the library
+    await vrSpaceStore.upsertPlacedObject({
+      vrSpaceId: props.vrSpaceId,
+      type: 'asset',
+      objectId: moved.assetId,
+      position: transform.position,
+      orientation: transform.rotation,
+    }, 'placing an asset');
+  } else {
+    // An already placed object that is being moved
+    await vrSpaceStore.upsertPlacedObject({
+      vrSpaceId: props.vrSpaceId,
+      placedObjectId: moved.placedObjectId,
+      type: moved.type,
+      position: transform.position,
+      orientation: transform.rotation,
+    });
+  }
+});
 
 const skyColor = computed(() => {
   return vrSpaceStore.currentVrSpace?.dbData.skyColor ?? 'lightskyblue';
@@ -201,6 +260,9 @@ async function getScreenShare() {
 
 onMounted(() => {
   console.log('sceneView mounted');
+  // The edit page leaves its own cursor mode behind; start from the normal one.
+  setCursorMode(undefined);
+  currentlyMovedObject.value = undefined;
   // console.log('IS VR Headset:', deviceIsVRHeadset);
   // const isSessionSupported = navigator.xr?.isSessionSupported('immersive-vr');
   // console.log('session support:', isSessionSupported);

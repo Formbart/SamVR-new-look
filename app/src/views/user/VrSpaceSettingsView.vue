@@ -183,8 +183,23 @@
                   class="whitespace-normal">{{ vrSpaceStore.currentVrSpace.dbData.worldModelAsset?.originalFileName }}</pre>
                 <AssetUpload @uploaded="onModelUploaded" :accepted-asset-types="['model']" name="miljömodell"
                   :show-in-user-library="false"
-                  :uploaded-asset-data="vrSpaceStore.currentVrSpace.dbData.worldModelAsset"
+                  :uploaded-asset-data="ownAssetOrNull(vrSpaceStore.currentVrSpace.dbData.worldModelAsset)"
                   @asset-deleted="vrSpaceStore.reloadVrSpaceFromDB" />
+                <button class="btn btn-sm btn-outline mt-2" @click="openPresetPicker">
+                  <span class="material-icons">landscape</span>
+                  Välj färdig miljö
+                </button>
+                <div v-if="presetPickerOpen" class="card bg-base-200 p-3 mt-2 space-y-2">
+                  <div class="flex items-center justify-between">
+                    <span class="font-bold">Välj färdig miljö</span>
+                    <button class="btn btn-ghost btn-xs" @click="presetPickerOpen = false">Avbryt</button>
+                  </div>
+                  <p class="text-xs text-gray-600">
+                    Miljöns modell och navmesh byts ut, och startposition och storlek återställs. Objekt du
+                    placerat behålls men kan hamna fel i den nya miljön.
+                  </p>
+                  <PresetPicker :presets="presets" @pick="applyPreset" />
+                </div>
               </div>
 
               <template v-if="vrSpaceStore.currentVrSpace.dbData.worldModelAsset">
@@ -199,7 +214,7 @@
                 <pre
                   class="whitespace-normal">{{ vrSpaceStore.currentVrSpace.dbData.navMeshAsset?.originalFileName }}</pre>
                 <AssetUpload @uploaded="onNavmeshUploaded" accepted-asset-types="navmesh" name="navmesh"
-                  :show-in-user-library="false" :uploaded-asset-data="vrSpaceStore.currentVrSpace.dbData.navMeshAsset"
+                  :show-in-user-library="false" :uploaded-asset-data="ownAssetOrNull(vrSpaceStore.currentVrSpace.dbData.navMeshAsset)"
                   @asset-deleted="vrSpaceStore.reloadVrSpaceFromDB" />
                 <div class="divider">
                   Storlek
@@ -341,7 +356,7 @@
                   :position="transformedSelectedObject.position?.join(' ')"
                   :vr-portal="transformedSelectedObject.vrPortal" :label="'markerad'" />
                 <PlacedAsset v-else-if="transformedSelectedObject.type === 'asset' && transformedSelectedObject.asset"
-                  :key="`transformed-${transformedSelectedObject.placedObjectId}`" box-helper
+                  :key="`transformed-${transformedSelectedObject.placedObjectId}`" selection-frame="color: #ff2020; thickness: 0.015"
                   :rotation="arrToCoordString(quaternionTupleToAframeRotation(transformedSelectedObject.orientation ?? [0, 0, 0, 1]))"
                   :position="arrToCoordString(transformedSelectedObject.position)" class="selectable-object"
                   :scale="transformedSelectedObject.scale ? arrToCoordString(transformedSelectedObject.scale) : ''"
@@ -496,6 +511,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { useClientStore } from '@/stores/clientStore';
 import type { RouterOutputs } from '@/modules/trpcClient';
 import AssetLibrary from '@/components/lobby/AssetLibrary.vue';
+import PresetPicker, { type PresetListItem } from '@/components/lobby/PresetPicker.vue';
 import { uploadFileData } from '@/modules/utils';
 import VrSpacePortal from '@/components/entities/VrSpacePortal.vue';
 import AutoComplete from '@/components/AutoComplete.vue';
@@ -831,6 +847,24 @@ function onAssetPicked(asset: Asset) {
   console.log(asset);
   currentlyMovedObject.value = asset
   setCursorMode('place-asset');
+}
+
+// Models picked from a ready-made environment belong to someone else and are shared: they can be replaced but never deleted from here.
+function ownAssetOrNull<T extends { ownerUserId?: string } | null | undefined>(asset: T) {
+  if (!asset) return asset;
+  return asset.ownerUserId && asset.ownerUserId !== authStore.userId ? null : asset;
+}
+const presets = ref<PresetListItem[]>([]);
+const presetPickerOpen = ref(false);
+async function openPresetPicker() {
+  presetPickerOpen.value = !presetPickerOpen.value;
+  if (presetPickerOpen.value) presets.value = await backendConnection.client.preset.list.query();
+}
+async function applyPreset(presetId: string | undefined) {
+  if (!presetId) return;
+  presetPickerOpen.value = false;
+  await backendConnection.client.vr.applyPreset.mutate({ vrSpaceId: props.vrSpaceId, presetId });
+  await vrSpaceStore.reloadVrSpaceFromDB();
 }
 
 function onModelUploaded(uploadDetails: AssetUploadEmitUploadedPayload) {

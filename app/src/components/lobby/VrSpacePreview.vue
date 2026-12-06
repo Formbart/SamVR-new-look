@@ -8,29 +8,34 @@
         </label>
       </div>
       <div v-if="transformedSelectedObject"
-        class="rounded-l-lg grid grid-cols-[auto_auto] items-center justify-items-center gap-x-2 gap-y-2 py-1 px-2">
-        <div class="col-span-2 justify-self-stretch flex items-center gap-2 justify-between">
+        class="rounded-l-lg grid grid-cols-[auto_auto_auto] items-center justify-items-center gap-x-2 gap-y-2 py-1 px-2">
+        <div class="col-span-3 justify-self-stretch flex items-center gap-2 justify-between">
           <span class="grow self-center divider divider-start text-xs m-0">Position</span>
           <button class="btn btn-xs btn-circle material-icons" @click="startMovingObject">ads_click</button>
         </div>
         <div class="contents" v-if="placedObjectPosition">
           <span class="-mt-1">x</span>
-          <OffsetSlider inverted v-model.number="placedObjectPosition[0]" />
+          <OffsetSlider class="col-span-2" inverted v-model.number="placedObjectPosition[0]" />
           <span class="-mt-1">y</span>
-          <OffsetSlider v-model.number="placedObjectPosition[1]" />
+          <OffsetSlider class="col-span-2" v-model.number="placedObjectPosition[1]" />
           <span class="-mt-1">z</span>
-          <OffsetSlider v-model.number="placedObjectPosition[2]" />
+          <OffsetSlider class="col-span-2" v-model.number="placedObjectPosition[2]" />
         </div>
         <template v-if="transformedSelectedObject.type !== 'vrPortal'">
-          <div class="col-span-2 justify-self-stretch flex items-center gap-2 justify-between">
+          <div class="col-span-3 justify-self-stretch flex items-center gap-2 justify-between">
             <span class="grow self-center divider divider-start text-xs m-0">Storlek</span>
             <button class="btn btn-xs btn-circle material-icons" @click="placedObjectScale = undefined">replay</button>
           </div>
           <div class="contents">
             <span class=" material-icons">zoom_out_map</span>
             <OffsetSlider :offset="0.7" v-model.number="uniformScale" />
+            <label class="flex items-center gap-1 normal-case font-normal" title="1 = samma storlek, 2 = dubbelt så stort, 0.5 = hälften">
+              <span>×</span>
+              <input type="number" class="input input-bordered input-xs w-16" min="0.01" step="0.1"
+                :value="roundTo(uniformScale, 2)" @change="onScaleInput">
+            </label>
           </div>
-          <div class="col-span-2 justify-self-stretch flex items-center gap-2 justify-between">
+          <div class="col-span-3 justify-self-stretch flex items-center gap-2 justify-between">
             <span class="grow self-center divider divider-start text-xs m-0">Rotation</span>
             <button @click="placedObjectRotation = [0, 0, 0]"
               class="btn btn-xs btn-circle material-icons">replay</button>
@@ -38,28 +43,45 @@
           <div class="contents" v-if="placedObjectRotation">
             <span class="material-icons">360</span>
             <input type="range" class="accent-primary" min="-180" max="180" v-model.number="placedObjectRotation[1]">
+            <label class="flex items-center gap-0.5 normal-case font-normal">
+              <input type="number" class="input input-bordered input-xs w-16" step="1"
+                :value="roundTo(placedObjectRotation[1], 1)" @change="onRotationInput(1, $event)">°
+            </label>
             <!-- <OffsetSlider :offset="90" v-model.number="placedObjectRotation[1]" /> -->
             <span class="rotate-90 material-icons">360</span>
             <input type="range" class="accent-primary" min="-90" max="90" v-model.number="placedObjectRotation[0]">
+            <label class="flex items-center gap-0.5 normal-case font-normal">
+              <input type="number" class="input input-bordered input-xs w-16" step="1"
+                :value="roundTo(placedObjectRotation[0], 1)" @change="onRotationInput(0, $event)">°
+            </label>
             <!-- <OffsetSlider :offset="90" v-model.number="placedObjectRotation[0]" /> -->
             <span class="material-icons">refresh</span>
             <input type="range" class="accent-primary" min="-180" max="180" v-model.number="placedObjectRotation[2]">
+            <label class="flex items-center gap-0.5 normal-case font-normal">
+              <input type="number" class="input input-bordered input-xs w-16" step="1"
+                :value="roundTo(placedObjectRotation[2], 1)" @change="onRotationInput(2, $event)">°
+            </label>
             <!-- <OffsetSlider :offset="90" v-model.number="placedObjectRotation[2]" /> -->
           </div>
         </template>
-        <div class="flex justify-end justify-self-end gap-2 col-span-2">
+        <div class="flex justify-end justify-self-end gap-2 col-span-3">
           <button class="btn btn-xs" @click="cancelCursorStuff">Stäng</button>
           <button class="btn btn-xs btn-error" @click="removeSelectedObject">Radera</button>
         </div>
       </div>
     </div>
     <div class="absolute left-0 bottom-0 z-10 flex flex-col gap-1 lowercase font-bold text-base-content *:bg-base-100/75">
-      <button 
-        v-if="!firstPersonViewActive"
-        @click="enterFirstPerson"
-        class="rounded-bl-lg py-1 px-2 btn btn-sm">
-        Hoppa in i scenen
-      </button>
+      <div v-if="!firstPersonViewActive" class="flex flex-col gap-1">
+        <div v-if="jumpChoiceOpen" class="flex flex-col gap-1 p-1 rounded-tr-lg">
+          <button class="btn btn-sm btn-primary" @click="chooseHere">Här</button>
+          <button class="btn btn-sm btn-primary" @click="chooseFullScreen">Helbild</button>
+        </div>
+        <button
+          @click="jumpChoiceOpen = !jumpChoiceOpen"
+          class="rounded-bl-lg py-1 px-2 btn btn-sm">
+          Hoppa in i scenen
+        </button>
+      </div>
       <button 
         v-else
         @click="exitFirstPerson"
@@ -69,7 +91,7 @@
     </div>
     <a-scene :background="`color: ${skyColor}`" tick-counter @renderstart="onRenderStart" @loaded="onSceneLoaded"
       @camera-set-active="onCameraSetActive" embedded class="min-h-[70svh]" ref="sceneTag" id="ascene"
-      xr-mode-ui="enabled: false" @raycast-update="setCursorIntersection($event.detail)">
+      xr-mode-ui="enabled: false" @raycast-update="setCursorIntersection($event.detail)" @mousedown="onSceneMouseDown" @mousemove="onSceneMouseMove" @click="onSceneClick">
       <a-assets timeout="20000">
         <a-asset-item id="icon-font"
           src="https://fonts.gstatic.com/s/materialicons/v70/flUhRq6tzZclQEJ-Vdg-IuiaDsNa.woff" />
@@ -95,21 +117,40 @@
 import { type Scene, type Entity, type DetailEvent, THREE } from 'aframe';
 import { ref, watch, computed, onMounted, nextTick } from 'vue';
 import { useTimeoutFn, usePointerLock } from '@vueuse/core';
+import { useRouter } from 'vue-router';
 import { useVrSpaceStore } from '@/stores/vrSpaceStore';
 import { defaultHeightOverGround } from 'schemas';
-import { useCurrentCursorIntersection, useSelectedPlacedObject, useCurrentlyMovedObject } from '@/composables/vrSpaceComposables';
+import { useCurrentCursorIntersection, useSelectedPlacedObject, useCurrentlyMovedObject, useDeselectOnEmptyClick } from '@/composables/vrSpaceComposables';
 import OffsetSlider from '@/components/OffsetSlider.vue';
 import { arrToCoordString, attachOrbitControls } from '@/modules/3DUtils';
 
 const vrSpaceStore = useVrSpaceStore();
 
 
+const { onSceneMouseDown, onSceneMouseMove, onSceneClick } = useDeselectOnEmptyClick();
 const { setCursorIntersection, isCursorOnNavmesh, triggerCursorClick, setCursorMode } = useCurrentCursorIntersection();
 const { selectedPlacedObject, transformedSelectedObject, placedObjectPosition, placedObjectScale, placedObjectRotation } = useSelectedPlacedObject();
 const { currentlyMovedObject } = useCurrentlyMovedObject();
 
+const router = useRouter();
+const jumpChoiceOpen = ref(false);
+
 async function enterFirstPerson() {
   setCursorMode('enterFirstPersonView')
+}
+
+/** "Här": works as before, click in the preview to jump in. */
+function chooseHere() {
+  jumpChoiceOpen.value = false;
+  void enterFirstPerson();
+}
+
+/** "Helbild": go to the full-page scene (the media library sits to the right for editors). */
+function chooseFullScreen() {
+  jumpChoiceOpen.value = false;
+  const vrSpaceId = vrSpaceStore.currentVrSpace?.dbData.vrSpaceId;
+  if (!vrSpaceId) return;
+  void router.push({ name: 'vrSpace', params: { vrSpaceId } });
 }
 
 async function exitFirstPerson() {
@@ -126,6 +167,29 @@ const uniformScale = computed<number>({
     placedObjectScale.value = [newValue, newValue, newValue];
   }
 })
+
+const roundTo = (n: number, decimals: number) => Math.round(n * 10 ** decimals) / 10 ** decimals;
+
+/** Size as a multiple of the original: 1 = same size, 2 = twice as big. */
+function onScaleInput(e: Event) {
+  const v = (e.target as HTMLInputElement).valueAsNumber;
+  if (Number.isNaN(v)) return;
+  uniformScale.value = Math.max(0.01, v);
+}
+
+/** Rotation in degrees, same axes and limits as the sliders (270 becomes -90; forward tilt is limited to -90..90). */
+function onRotationInput(axis: 0 | 1 | 2, e: Event) {
+  const input = e.target as HTMLInputElement;
+  const v = input.valueAsNumber;
+  if (Number.isNaN(v) || !placedObjectRotation.value) return;
+  const value = axis === 0
+    ? Math.min(90, Math.max(-90, v))
+    : ((((v + 180) % 360) + 360) % 360) - 180;
+  const next = [...placedObjectRotation.value] as [number, number, number];
+  next[axis] = value;
+  placedObjectRotation.value = next;
+  input.value = String(roundTo(value, 1));
+}
 
   const worldModelScaleString = computed(() => {
     return `${vrSpaceStore.writableVrSpaceDbData?.worldModelScale} ${vrSpaceStore.writableVrSpaceDbData?.worldModelScale} ${vrSpaceStore.writableVrSpaceDbData?.worldModelScale}`
