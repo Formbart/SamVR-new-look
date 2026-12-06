@@ -22,7 +22,7 @@ import { hc, InferRequestType, InferResponseType } from 'hono/client'
 
 import { db, schema } from 'database'
 import { AssetIdSchema, AssetType, AssetTypeSchema, JwtPayload, JwtPayloadSchema, hasAtLeastSecurityRole, resolveMaxUploadBytes, assetTypesToExtensionsMap, createFileExtensionSchema, getAssetTypeFromExtension } from 'schemas'
-import { and, eq } from 'drizzle-orm';
+import { and, eq, or } from 'drizzle-orm';
 import path from 'path';
 import { z } from 'zod';
 import { compress } from 'hono/compress';
@@ -130,6 +130,17 @@ const privateRoutes = new Hono<{ Variables: { jwtPayload: JwtPayload } }>()
           allowed = membership?.role === 'org_admin';
         }
         if (!allowed) throw new HTTPException(HttpStatus.FORBIDDEN, { message: 'not allowed' });
+      }
+
+      // Files that belong to a ready-made environment are shared and must never be removed through a user's own space.
+      const [usedByPreset] = await tx.select({ presetId: schema.presetVrSpaces.presetId }).from(schema.presetVrSpaces)
+        .where(or(
+          eq(schema.presetVrSpaces.worldModelAssetId, assetId),
+          eq(schema.presetVrSpaces.navMeshAssetId, assetId),
+          eq(schema.presetVrSpaces.previewAssetId, assetId),
+        )).limit(1);
+      if (usedByPreset) {
+        throw new HTTPException(HttpStatus.CONFLICT, { message: 'asset is part of a ready-made environment' });
       }
 
       const filePath = `${savePathAbsolute}/${foundAsset.generatedName}`

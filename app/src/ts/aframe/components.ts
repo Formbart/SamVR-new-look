@@ -32,6 +32,7 @@ import makeGltfSwappable from './make-gltf-swappable';
 import modelColor from './model-color';
 import raycasterUpdate from './raycaster-update';
 import boxHelper from './box-helper';
+import selectionFrame from './selection-frame';
 import laserPointer from './laser-pointer';
 import canvasMaterial from './canvas-material';
 import cameraControls from './camera-controls';
@@ -74,6 +75,7 @@ export default async function () {
   makeGltfSwappable();
   raycasterUpdate();
   boxHelper();
+  selectionFrame();
   normalsHelper();
   axesHelper();
   laserPointer();

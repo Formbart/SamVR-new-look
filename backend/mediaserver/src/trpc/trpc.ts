@@ -38,6 +38,7 @@ const createAuthMiddleware = (userRole: JwtUserData['role']) => {
   });
 };
 
+export const atLeastGodP = procedure.use(createAuthMiddleware('god'));
 export const atLeastSuperadminP = procedure.use(createAuthMiddleware('superadmin'));
 export const atLeastAdminP = procedure.use(createAuthMiddleware('admin'));
 export const atLeastModeratorP = procedure.use(createAuthMiddleware('moderator'));

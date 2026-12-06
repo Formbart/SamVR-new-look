@@ -28,6 +28,19 @@ async function refreshLoadedVrSpace(vrSpaceId: VrSpaceId, reason: string, revali
   }
 }
 
+async function applyPresetToVrSpace(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], vrSpaceId: VrSpaceId, presetId: string) {
+  const [preset] = await tx.select().from(schema.presetVrSpaces).where(eq(schema.presetVrSpaces.presetId, presetId));
+  if (!preset) throw new TRPCError({ code: 'NOT_FOUND', message: 'Den färdiga miljön finns inte längre' });
+  await tx.update(schema.vrSpaces).set({
+    worldModelAssetId: preset.worldModelAssetId,
+    navMeshAssetId: preset.navMeshAssetId,
+    // Values that belonged to the previous model no longer fit
+    worldModelScale: 1,
+    spawnPosition: null,
+    spawnRadius: null,
+  }).where(eq(schema.vrSpaces.vrSpaceId, vrSpaceId));
+}
+
 export const vrRouter = router({
   listAvailableVrSpaces: userClientP.query(async ({ ctx }) => {
     log.info('vrSpace listing requested')
@@ -109,9 +122,22 @@ export const vrRouter = router({
       throw e;
     }
   }),
-  createVrSpace: atLeastUserP.use(isUserClientM).input(z.object({ name: z.string() })).mutation(async ({ ctx, input }) => {
+  createVrSpace: atLeastUserP.use(isUserClientM).input(z.object({ name: z.string(), presetId: z.string().uuid().optional() })).mutation(async ({ ctx, input }) => {
     const vrSpaceId = await VrSpace.createNewVrSpace(input.name, ctx.userId);
+    if (input.presetId) {
+      await db.transaction(async tx => {
+        await applyPresetToVrSpace(tx, vrSpaceId, input.presetId!);
+      });
+    }
     return vrSpaceId
+  }),
+  // Gives an environment the model and navmesh of a ready-made environment. Placed objects are kept.
+  applyPreset: atLeastUserP.use(isUserClientM).input(z.object({ vrSpaceId: VrSpaceIdSchema, presetId: z.string().uuid() })).mutation(async ({ ctx, input }) => {
+    await db.transaction(async tx => {
+      await authorizeResource(tx, ctx, { type: 'vrSpace', id: input.vrSpaceId }, 'edit', { forUpdate: true });
+      await applyPresetToVrSpace(tx, input.vrSpaceId, input.presetId);
+    });
+    await refreshLoadedVrSpace(input.vrSpaceId, 'ready-made environment applied');
   }),
   deleteVrSpace: atLeastUserP.use(isUserClientM).input(z.object({ vrSpaceId: VrSpaceIdSchema })).mutation(async ({ ctx, input }) => {
     const { deleted, portalSpaces } = await db.transaction(async tx => {

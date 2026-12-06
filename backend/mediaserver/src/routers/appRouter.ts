@@ -11,6 +11,7 @@ import { userRouter } from './userRouter.js';
 import { senderRouter } from './senderRouter.js';
 import { adminRouter } from './adminRouter.js';
 import { cameraRouter } from './cameraRouter.js';
+import { presetRouter } from './presetRouter.js';
 
 export const appRouter = router({
   user: userRouter,
@@ -20,6 +21,7 @@ export const appRouter = router({
   camera: cameraRouter,
   soup: soupRouter,
   vr: vrRouter,
+  preset: presetRouter,
   greeting: procedure.query(({ctx}) => `Hello ${ctx.username}!`),
   health: procedure.query(({ctx}) => {
     return 'Yooo! I\'m healthy' as const;

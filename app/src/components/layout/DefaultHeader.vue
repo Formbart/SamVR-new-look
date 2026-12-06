@@ -139,6 +139,7 @@ const mainMenu = computed(() => {
       { name: 'adminUserManager', label: 'Hantera användare' },
     );
   }
+  routes.push({ name: 'manual', label: 'Manual' });
   return routes;
 })
 

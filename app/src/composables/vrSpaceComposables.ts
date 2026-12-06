@@ -247,10 +247,45 @@ export function useSelectedPlacedObject() {
   }
 }
 
+/**
+ * Clicking on empty space (no object hit, not dragging the view) removes the selection.
+ * Bind onSceneMouseDown/onSceneMouseMove/onSceneClick to the a-scene element.
+ */
+export function useDeselectOnEmptyClick() {
+  let downAt: [number, number] | undefined;
+  let lastAt: [number, number] | undefined;
+  let hitObject = false;
+  return {
+    onSceneMouseDown(e: MouseEvent) {
+      downAt = [e.clientX, e.clientY];
+      lastAt = downAt;
+      hitObject = false;
+    },
+    onSceneMouseMove(e: MouseEvent) {
+      lastAt = [e.clientX, e.clientY];
+    },
+    onSceneClick(e: Event) {
+      // The cursor emits its own click on the scene element and says if it hit an object
+      if (e.target === e.currentTarget) {
+        if ((e as CustomEvent<{ intersectedEl?: unknown }>).detail?.intersectedEl) hitObject = true;
+        return;
+      }
+      // Otherwise this is the browser's click on the canvas, which comes after the cursor's
+      if (hitObject) return;
+      if (currentCursorMode.value === 'place-asset') return;
+      if (downAt && lastAt && Math.hypot(lastAt[0] - downAt[0], lastAt[1] - downAt[1]) > 5) return; // the view was dragged
+      if (selectedPlacedObject.value) selectedPlacedObject.value = undefined;
+    },
+  };
+}
+
 export function isAsset(obj?: Asset | PlacedObjectWithIncludes): obj is Asset {
   if (!obj) return false;
   return 'assetId' in obj
 }
+
+/** True while the editor panel is shown: placed objects can then be clicked to select them. */
+export const placedObjectsSelectable = ref(false);
 
 const currentlyMovedObject = shallowRef<Asset | PlacedObjectWithIncludes>();
 export function useCurrentlyMovedObject() {

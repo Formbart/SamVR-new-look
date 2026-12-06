@@ -124,8 +124,8 @@ export const useVrSpaceStore = defineStore('vrSpace', () => {
     }
   });
 
-  async function createVrSpace(name: string) {
-    const vrSpaceId = await connection.client.vr.createVrSpace.mutate({ name });
+  async function createVrSpace(name: string, presetId?: string) {
+    const vrSpaceId = await connection.client.vr.createVrSpace.mutate({ name, presetId });
     return vrSpaceId;
   }
 

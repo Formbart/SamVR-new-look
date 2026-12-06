@@ -38,7 +38,11 @@
     <div v-if="viewMode === 'thumbnails'" class="grid grid-cols-[repeat(auto-fill,_minmax(6rem,_1fr))] gap-2">
       <!-- <div v-for="asset in assets.filter(a => a.assetType === 'image')" :key="asset.assetId" -->
       <div v-for="asset in searchedAssetList" :key="asset.assetId" class="relative">
-        <div v-if="asset.assetId === pickedAsset?.assetId" class="absolute top-2 right-2 z-20">
+        <div v-if="asset.assetId === pickedAsset?.assetId" class="absolute top-2 right-2 z-20 flex gap-1">
+          <div data-tip="döp om" class="tooltip">
+            <button class="btn btn-circle btn-sm shadow-xl" @click.stop="startRename(asset)"><span
+                class="material-icons">edit</span></button>
+          </div>
           <div data-tip="ta bort från biblioteket" class="tooltip">
             <button class="btn btn-error btn-circle btn-sm shadow-xl" @click.stop="onDeleteAsset(asset)"><span
                 class="material-icons">delete</span></button>
@@ -54,7 +58,10 @@
               class="material-icons text-8xl">view_in_ar</span>
           </figure>
           <div class="card-body break-words">
-            <p class="text-xs">{{ asset.originalFileName }}</p>
+            <input v-if="renamingId === asset.assetId" v-model="renameValue" class="input input-xs input-bordered w-full"
+              :ref="focusRenameInput" @click.stop @keydown.enter.prevent="commitRename(asset)"
+              @keydown.esc.prevent="cancelRename" @blur="commitRename(asset)">
+            <p v-else class="text-xs">{{ asset.originalFileName }}</p>
           </div>
         </div>
       </div>
@@ -78,7 +85,13 @@
               <span v-if="asset.assetType === 'model' || asset.assetType === 'navmesh'"
                 class="material-icons text-5xl leading-none">view_in_ar</span>
             </figure>
-            <div class="flex">
+            <div v-if="renamingId === asset.assetId" class="flex items-center gap-1">
+              <input v-model="renameValue" class="input input-xs input-bordered w-full" :ref="focusRenameInput" @click.stop
+                @keydown.enter.prevent="commitRename(asset)" @keydown.esc.prevent="cancelRename"
+                @blur="commitRename(asset)">
+              <span>.{{ asset.assetFileExtension }}</span>
+            </div>
+            <div v-else class="flex">
               <span class="text-nowrap text-ellipsis overflow-hidden">{{ stripExtension(asset.originalFileName)
                 }}</span>
               <span>.{{ asset.assetFileExtension }}</span>
@@ -88,6 +101,8 @@
               <div class="mr-4">{{ asset.createdAt?.toLocaleDateString() }} </div>
               <div
                 class="group-hover:opacity-100 opacity-0 transition-opacity absolute inset-0 bg-gradient-to-l from-50% from-base-100 flex justify-end items-center">
+                <button @click.stop="startRename(asset)" title="döp om" class="btn btn-square btn-sm mr-1"><span
+                    class="material-icons">edit</span></button>
                 <button @click.stop="onDeleteAsset(asset)" class="btn btn-error btn-square btn-sm mr-2"><span
                     class="material-icons">delete</span></button>
               </div>
@@ -105,8 +120,10 @@ import { useAuthStore } from '@/stores/authStore';
 import { useClientStore } from '@/stores/clientStore';
 import { computed, reactive, ref, shallowRef } from 'vue';
 import { useStorage } from '@vueuse/core';
+import { useConnectionStore } from '@/stores/connectionStore';
 const authStore = useAuthStore();
 const clientStore = useClientStore();
+const connection = useConnectionStore();
 
 const { assets } = defineProps<{
   assets: Asset[]
@@ -165,6 +182,40 @@ async function onDeleteAsset(asset: Asset) {
   await deleteAsset(deleteParams)
   await clientStore.reloadDbData();
   emit('assetDeleted', asset)
+}
+
+// Rename: only the name before the file extension is edited
+const renamingId = ref<AssetId>();
+const renameValue = ref('');
+function baseName(fileName: string) {
+  const idx = fileName.lastIndexOf('.');
+  return idx > 0 ? fileName.substring(0, idx) : fileName;
+}
+function startRename(asset: Asset) {
+  renamingId.value = asset.assetId;
+  renameValue.value = baseName(asset.originalFileName);
+}
+function cancelRename() {
+  renamingId.value = undefined;
+}
+function focusRenameInput(el: unknown) {
+  if (el instanceof HTMLInputElement && document.activeElement !== el) {
+    el.focus();
+    el.select();
+  }
+}
+async function commitRename(asset: Asset) {
+  // Enter and the following blur both end up here; only the first one counts
+  if (renamingId.value !== asset.assetId) return;
+  const name = renameValue.value.trim();
+  renamingId.value = undefined;
+  if (!name || name === baseName(asset.originalFileName)) return;
+  try {
+    await connection.client.user.renameAsset.mutate({ assetId: asset.assetId, name });
+    await clientStore.reloadDbData();
+  } catch (e) {
+    console.error('rename failed', e);
+  }
 }
 
 const selectedCSSClasses = 'outline outline-2 -outline-offset-2 outline-primary/30';
