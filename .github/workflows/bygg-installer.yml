@@ -4,13 +4,15 @@ on:
   workflow_dispatch:
   push:
     branches: [installer-forkrav]
-    paths: ['.github/workflows/bygg-installer.yml']
+    paths: ['.github/workflows/bygg-installer.yml', 'installer/**']
 
 jobs:
   bygg:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: Installera Inno Setup
         shell: pwsh
         run: |
